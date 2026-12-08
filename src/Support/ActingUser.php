@@ -15,8 +15,12 @@ use Throwable;
 /**
  * Works out which Statamic user is behind the current conversation turn.
  *
- * - On "web" and "terminal" connections the thread user is the signed-in
- *   application user (or converse:chat --user), so its id is the Statamic id.
+ * - On "web" and "terminal" connections it's the signed-in application user
+ *   (or converse:chat --user). The web driver doesn't put the user on the
+ *   thread: it keeps them in the thread's channel id ("owner"), which the
+ *   server builds as "<participant type>:<key>" from the signed-in user
+ *   (WebDriver::owner()), never from anything the browser sends. Guests are
+ *   "session:<id>" and are refused.
  * - On every other connection (Slack, Telegram, Teams...) the chat user is a
  *   platform account. It resolves through Converse's linked accounts to an
  *   application (Eloquent) user, then to its Statamic user.
@@ -47,15 +51,18 @@ class ActingUser
             throw new CannotActException('This only works inside a chat, as a signed-in Statamic user.');
         }
 
+        if (in_array($this->driver($thread), self::APP_USER_DRIVERS, true)) {
+            $id = $this->appUserId($thread)
+                ?? throw new CannotActException("I can't tell who is asking, so I can't act for them. Sign in to the control panel and ask there.");
+
+            return User::find($id)
+                ?? throw new CannotActException('Only Statamic users can do this. Sign in to the control panel and ask there.');
+        }
+
         $chatUser = $thread->user();
 
         if (! $chatUser || $chatUser->isAnonymous() || $chatUser->isBot()) {
             throw new CannotActException("I can't tell who is asking, so I can't act for them. Sign in to the control panel and ask there.");
-        }
-
-        if (in_array($this->driver($thread), self::APP_USER_DRIVERS, true)) {
-            return User::find($chatUser->id())
-                ?? throw new CannotActException('Only Statamic users can do this. Sign in to the control panel and ask there.');
         }
 
         return $this->fromLinkedAccount($thread);
@@ -71,6 +78,34 @@ class ActingUser
         } catch (CannotActException) {
             return null;
         }
+    }
+
+    /**
+     * The application user id on web and terminal connections: the thread
+     * user when the driver sets one (terminal), the driver's participant, or
+     * the key in the web thread's owner ("<type>:<key>", never "session:...").
+     */
+    protected function appUserId(Thread $thread): ?string
+    {
+        $chatUser = $thread->user();
+
+        if ($chatUser && ! $chatUser->isAnonymous() && ! $chatUser->isBot() && $chatUser->id() !== '') {
+            return $chatUser->id();
+        }
+
+        try {
+            $driver = $thread->driver();
+        } catch (Throwable) {
+            $driver = null;
+        }
+
+        if ($driver && method_exists($driver, 'participant') && ($participant = $driver->participant())) {
+            return (string) (User::fromUser($participant)?->id() ?? '') ?: null;
+        }
+
+        [$type, $key] = array_pad(explode(':', (string) $thread->channel()->id(), 2), 2, '');
+
+        return $type !== '' && $type !== 'session' && $key !== '' ? $key : null;
     }
 
     protected function fromLinkedAccount(Thread $thread): StatamicUser
