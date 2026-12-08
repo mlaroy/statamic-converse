@@ -6,8 +6,10 @@ use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
+use Statamic\Contracts\Auth\User as StatamicUser;
 use Statamic\Contracts\Entries\Entry as EntryContract;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Search;
@@ -60,7 +62,7 @@ class SearchEntries implements Tool
         $status = (string) ($request['status'] ?? 'any');
         $limit = max(1, min(self::MAX_RESULTS, (int) ($request['limit'] ?? 10)));
 
-        $entries = $this->candidates($collections->values()->all(), $query)
+        $entries = $this->candidates($user, $collections->values()->all(), $query)
             ->filter(fn (EntryContract $entry): bool => match ($status) {
                 'published' => $entry->published(),
                 'draft' => ! $entry->published(),
@@ -79,15 +81,19 @@ class SearchEntries implements Tool
     }
 
     /**
-     * Entries matching the query in the given collections. Uses the search
-     * index from config('statamic-converse.search_index') for text queries
-     * (best match first), otherwise matches titles and slugs.
+     * Entries the user can view that match the query in the given
+     * collections. Uses the search index from
+     * config('statamic-converse.search_index') for text queries (best match
+     * first), otherwise matches titles and slugs. Each entry also goes through
+     * Statamic's entry policy, which covers sites on multisite.
      *
      * @param  array<int, string>  $collections
      * @return Collection<int, EntryContract>
      */
-    protected function candidates(array $collections, string $query)
+    protected function candidates(StatamicUser $user, array $collections, string $query)
     {
+        $canView = fn (EntryContract $entry): bool => Gate::forUser($user)->allows('view', $entry);
+
         if ($this->usesIndex($query)) {
             return Search::index(config('statamic-converse.search_index'))
                 ->ensureExists()
@@ -95,16 +101,18 @@ class SearchEntries implements Tool
                 ->get()
                 ->map(fn ($result) => $result->getSearchable())
                 ->filter(fn ($item): bool => $item instanceof EntryContract
-                    && in_array($item->collectionHandle(), $collections, true))
+                    && in_array($item->collectionHandle(), $collections, true)
+                    && $canView($item))
                 ->values();
         }
 
         return Entry::query()
             ->whereIn('collection', $collections)
             ->get()
-            ->filter(fn (EntryContract $entry): bool => $query === ''
+            ->filter(fn (EntryContract $entry): bool => ($query === ''
                 || str_contains(mb_strtolower((string) $entry->get('title')), $query)
-                || str_contains((string) $entry->slug(), $query));
+                || str_contains((string) $entry->slug(), $query))
+                && $canView($entry));
     }
 
     protected function usesIndex(string $query): bool

@@ -25,3 +25,4 @@ First release, a proof of concept.
 - Write tools aren't offered on scheduled or prompted turns, where nobody asked and anyone could approve. When no one can be resolved, the approval card says the change can't run.
 - On chat apps the tools only work in direct messages. `STATAMIC_CONVERSE_CHANNELS=true` allows channels.
 - Only the add-on's CP connection and the terminal can name an application user, and a web owner's type must be a Statamic user (or the app's user model).
+- `search_entries` checks Statamic's entry policy for every result, in both the index and the title search, so multisite users only find entries on sites they can access.
