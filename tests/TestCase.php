@@ -1,0 +1,107 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tests;
+
+use Cascadia\StatamicConverse\ServiceProvider;
+use Closure;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Ai\AiServiceProvider;
+use Laravel\Converse\ConverseServiceProvider;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
+use Laravel\Converse\User as ConverseUser;
+use Statamic\Auth\PermissionCache;
+use Statamic\Contracts\Auth\User as StatamicUser;
+use Statamic\Contracts\Entries\Entry as EntryContract;
+use Statamic\Facades\Collection;
+use Statamic\Facades\Entry;
+use Statamic\Facades\User;
+use Statamic\Testing\AddonTestCase;
+use Statamic\Testing\Concerns\PreventsSavingStacheItemsToDisk;
+
+abstract class TestCase extends AddonTestCase
+{
+    use PreventsSavingStacheItemsToDisk;
+    use RefreshDatabase;
+
+    protected string $addonServiceProvider = ServiceProvider::class;
+
+    protected function getPackageProviders($app)
+    {
+        return [
+            AiServiceProvider::class,
+            ConverseServiceProvider::class,
+            ...parent::getPackageProviders($app),
+        ];
+    }
+
+    protected function getEnvironmentSetUp($app)
+    {
+        parent::getEnvironmentSetUp($app);
+
+        $app['config']->set('database.default', 'sqlite');
+        $app['config']->set('database.connections.sqlite.database', ':memory:');
+        $app['config']->set('cache.default', 'array');
+        $app['config']->set('queue.default', 'sync');
+        $app['config']->set('statamic.editions.pro', true);
+        $app['config']->set('converse.connections.slack', ['driver' => 'slack', 'bot_token' => 'test', 'webhook_secret' => 'test']);
+        $app['config']->set('converse.connections.telegram', ['driver' => 'telegram', 'bot_token' => 'test', 'bot_username' => 'test_bot', 'webhook_secret' => 'test']);
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Collection::make('pages')->title('Pages')->routes('/{slug}')->save();
+        Collection::make('articles')->title('Articles')->routes('/articles/{slug}')->save();
+    }
+
+    /**
+     * A Statamic user that User::find() returns, with exactly these permissions.
+     * Nothing is written to disk.
+     *
+     * @param  array<int, string>  $permissions
+     */
+    protected function staff(string $id, array $permissions = [], bool $super = false): StatamicUser
+    {
+        $user = User::make()->id($id)->email("{$id}@example.com")->set('name', $id);
+
+        if ($super) {
+            $user->makeSuper();
+        }
+
+        app(PermissionCache::class)->put($id, collect($permissions));
+        User::partialMock()->shouldReceive('find')->with($id)->andReturn($user);
+
+        return $user;
+    }
+
+    /**
+     * Run the callback as a conversation turn by this chat user on this connection.
+     */
+    protected function inThread(string $connection, string $chatUserId, Closure $callback): mixed
+    {
+        $thread = new Thread($connection, 'test-channel', 'test-thread', new ConverseUser($chatUserId));
+
+        return app(ThreadContext::class)->for($thread, $callback);
+    }
+
+    protected function as(StatamicUser $user, Closure $callback, string $connection = 'cp'): mixed
+    {
+        return $this->inThread($connection, $user->id(), $callback);
+    }
+
+    protected function entry(string $collection, string $slug, bool $published = true, array $data = []): EntryContract
+    {
+        $entry = Entry::make()
+            ->collection($collection)
+            ->id("{$collection}-{$slug}")
+            ->slug($slug)
+            ->published($published)
+            ->data(['title' => str($slug)->headline()->toString(), ...$data]);
+
+        $entry->save();
+
+        return $entry;
+    }
+}
