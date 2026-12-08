@@ -64,6 +64,7 @@ class Install extends Command
         $this->menuItem();
         $this->searchIndex();
         $this->migrations();
+        $this->queue();
 
         note(implode("\n", $this->summary));
 
@@ -244,5 +245,11 @@ class Install extends Command
 
         $this->call('migrate', ['--force' => true]);
         $this->summary[] = 'Migrations: done.';
+    }
+    protected function queue(): void
+    {
+        $this->summary[] = config('queue.default') === 'sync'
+            ? 'Queue: sync. That works for the control panel chat. Slack, Teams and Telegram need a real queue and a running worker: set QUEUE_CONNECTION=database and run php artisan queue:work.'
+            : 'Queue: '.config('queue.default').'. Keep a worker running (php artisan queue:work); the bot only replies while one is.';
     }
 }
