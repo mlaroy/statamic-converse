@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-08)
+
+- README: status and known limits, support channel, credits.
+- LICENSE: notice for the chat components adapted from Laravel Converse (MIT).
+
 ## 0.1.0 (2026-12-08)
 
 First release, a proof of concept.

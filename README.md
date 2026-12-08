@@ -13,6 +13,16 @@ The add-on gives you:
 
 It ships no agent of its own. Your site registers its bot and decides what it can do.
 
+## Status
+
+This is an early release (0.x). It works, it's tested (84 tests), and it's been used end to end in the control panel and in Slack, but expect changes as Laravel Converse itself matures (it's at 1.1). Until 1.0, minor versions may include breaking changes; the [changelog](CHANGELOG.md) will say so.
+
+Current limits:
+
+- The basic tools cover finding, reading, publishing and unpublishing entries. Editing fields and Bard content is up to the tools you write (or a future tools pack).
+- Telegram and Teams use the same linked-account code as Slack, but only Slack has been tested live so far.
+- Every reply calls your AI provider, which bills you for it. See [Good to know](#good-to-know).
+
 ## Requirements
 
 - PHP 8.4
@@ -292,6 +302,14 @@ The add-on registers the connect page for you. To use your own, call `Converse::
 ## Permission
 
 The add-on registers **"use converse assistant"**, in a "Converse" permission group. A person needs it (and "access cp") to see the chat page, reach the chat endpoints or use any of the tools from any channel. Super users always pass. Everything else comes from their existing permissions: the tools only read the collections they can view and change what they could change in the control panel.
+
+## Support
+
+Community support through [GitHub issues](https://github.com/mlaroy/statamic-converse/issues). Please include your Statamic, Laravel and Converse versions, and which chat app you're using.
+
+## Credits
+
+The control panel chat components (`resources/js/components/converse`) are adapted from the Vue starter in [Laravel Converse](https://github.com/laravel/converse), © Taylor Otwell, MIT licence. Built on [Laravel Converse](https://github.com/laravel/converse) and the [Laravel AI SDK](https://github.com/laravel/ai).
 
 ## Contributing
 
