@@ -21,6 +21,7 @@ It ships no agent of its own. Your site registers its bot and decides what it ca
 - A database. Converse stores threads, runs and approvals in tables.
 - A queue worker. Converse answers each message on the queue. `QUEUE_CONNECTION=sync` works for local testing.
 - An AI provider key for the [Laravel AI SDK](https://github.com/laravel/ai), such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+  The example agent uses whichever provider has a key set (Anthropic first, then OpenAI, Gemini and others). To choose one, set `STATAMIC_CONVERSE_PROVIDER=anthropic` (or `openai`, `gemini`, ...). This matters because the AI SDK's own default is OpenAI, so an agent with no provider set fails when only an Anthropic key is present.
 
 ## Install
 

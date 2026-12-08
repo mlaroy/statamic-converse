@@ -2,6 +2,7 @@
 
 namespace App\Ai\Agents;
 
+use Cascadia\StatamicConverse\Support\AiProvider;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Concerns\RemembersConversations;
@@ -21,6 +22,14 @@ use Stringable;
 class SiteAssistant implements Agent, Conversational, HasTools
 {
     use Promptable, RemembersConversations;
+
+    /**
+     * STATAMIC_CONVERSE_PROVIDER, or the first provider with an API key set.
+     */
+    public function provider(): ?string
+    {
+        return AiProvider::resolve();
+    }
 
     public function instructions(): Stringable|string
     {

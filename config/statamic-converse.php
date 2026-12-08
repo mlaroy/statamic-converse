@@ -22,6 +22,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | AI provider
+    |--------------------------------------------------------------------------
+    |
+    | The laravel/ai provider the example agent uses (anthropic, openai,
+    | gemini, ...). Leave it empty to use the first provider that has an API
+    | key set in config/ai.php (Anthropic first). laravel/ai's own default is
+    | "openai", so without this a site with only an Anthropic key would fail.
+    |
+    */
+
+    'provider' => env('STATAMIC_CONVERSE_PROVIDER'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Control panel connection
     |--------------------------------------------------------------------------
     |
