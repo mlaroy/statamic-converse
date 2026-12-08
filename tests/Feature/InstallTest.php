@@ -106,4 +106,36 @@ class InstallTest extends TestCase
         $this->assertStringContainsString('STATAMIC_CONVERSE_NAV_LABEL="Site helper"', File::get($this->dir.'/.env'));
         $this->assertSame('Site helper', $env->get('STATAMIC_CONVERSE_NAV_LABEL'));
     }
+
+    public function test_env_file_reads_back_escaped_values(): void
+    {
+        $env = $this->env();
+        $value = 'a "quoted" path\\to $HOME and spaces';
+        $env->set(['STATAMIC_CONVERSE_NAV_LABEL' => $value]);
+
+        $this->assertSame($value, $env->get('STATAMIC_CONVERSE_NAV_LABEL'));
+
+        File::append($this->dir.'/.env', "SINGLE='it is \\n raw'\nBARE=plain\n");
+        $this->assertSame('it is \\n raw', $env->get('SINGLE'));
+        $this->assertSame('plain', $env->get('BARE'));
+    }
+
+    public function test_env_file_refuses_values_with_line_breaks(): void
+    {
+        $env = $this->env();
+        $env->set(['KEEP' => 'yes']);
+
+        foreach (["sk-abc\nINJECTED=1", "sk-abc\rINJECTED=1"] as $value) {
+            try {
+                $env->set(['ANTHROPIC_API_KEY' => $value]);
+                $this->fail('A value with a line break was written.');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString("ANTHROPIC_API_KEY can't contain a line break", $e->getMessage());
+            }
+        }
+
+        $this->assertNull($env->get('INJECTED'));
+        $this->assertNull($env->get('ANTHROPIC_API_KEY'));
+        $this->assertSame('yes', $env->get('KEEP'));
+    }
 }

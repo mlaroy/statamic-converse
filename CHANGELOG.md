@@ -32,3 +32,4 @@ First release, a proof of concept.
 - Deleting a Statamic user removes their linked chat accounts and their `statamic_converse_accounts` row.
 - Tool messages name a user by name, or by id when they have none, never by email.
 - `get_entry` leaves out fields hidden in the blueprint, as well as `updated_by` and `updated_at`.
+- The installer's `.env` writer refuses values with line breaks, and reads back escaped double-quoted values correctly.
