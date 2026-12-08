@@ -27,3 +27,5 @@ First release, a proof of concept.
 - Only the add-on's CP connection and the terminal can name an application user, and a web owner's type must be a Statamic user (or the app's user model).
 - `search_entries` checks Statamic's entry policy for every result, in both the index and the title search, so multisite users only find entries on sites they can access.
 - A slug, URL or title that matches more than one entry is refused, with the matches and their ids. Approval cards show each entry's collection, and its site on multisite.
+- The connect page shows the chat account's platform, username and account id, and warns against links someone else sent.
+- **Linked accounts** in the CP (from the Assistant page): people see the chat accounts linked to them and can unlink any. Only their own.

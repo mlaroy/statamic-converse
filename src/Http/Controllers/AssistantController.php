@@ -39,6 +39,7 @@ class AssistantController
             'problem' => $problem,
             'title' => __(config('statamic-converse.nav_label', 'Assistant')),
             'newChatUrl' => cp_route('converse.assistant', ['new' => 1]),
+            'accountsUrl' => cp_route('converse.accounts'),
         ]);
     }
 }

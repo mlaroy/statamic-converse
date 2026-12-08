@@ -21,8 +21,8 @@ class LinkAccountTest extends TestCase
 {
     private function pendingLink(string $slackId = 'U123'): PendingLink
     {
-        $thread = new Thread('slack', 'D123', null, new ConverseUser($slackId, 'Sam'), directMessage: true, bot: 'assistant');
-        $message = Message::make($thread, 'publish the about page', new ConverseUser($slackId, 'Sam'), now()->toDateTimeImmutable())->withDirectMessage();
+        $thread = new Thread('slack', 'D123', null, new ConverseUser($slackId, 'Sam', 'sam.real'), directMessage: true, bot: 'assistant');
+        $message = Message::make($thread, 'publish the about page', new ConverseUser($slackId, 'Sam', 'sam.real'), now()->toDateTimeImmutable())->withDirectMessage();
 
         return app(AccountLinker::class)->request($message, $thread);
     }
@@ -43,8 +43,20 @@ class LinkAccountTest extends TestCase
             ->get(app(AccountLinker::class)->linkUrl($link))
             ->assertOk()
             ->assertSee('Connect your Slack account')
-            ->assertSee('Sam on Slack')
-            ->assertSee('Edie Editor');
+            ->assertSee('Edie Editor')
+            ->assertSee('editor-1@example.com')
+            ->assertSeeInOrder(['Platform', 'Slack', 'Username', '@sam.real', 'Display name', 'Sam', 'Account id', 'U123'])
+            ->assertSee('A direct message with the bot');
+    }
+
+    public function test_the_link_page_warns_about_links_sent_by_someone_else(): void
+    {
+        $user = $this->staff('editor-1', ['access cp']);
+
+        $this->actingAs($user)
+            ->get(app(AccountLinker::class)->linkUrl($this->pendingLink()))
+            ->assertSee('Only continue if you opened this link from your own direct message with the bot.')
+            ->assertSee('If someone sent it to you, close this page.');
     }
 
     public function test_a_flat_file_statamic_user_can_link_and_then_act_from_slack(): void

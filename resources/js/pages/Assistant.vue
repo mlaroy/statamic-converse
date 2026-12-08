@@ -13,6 +13,7 @@ const props = defineProps<{
     problem: string | null;
     title: string;
     newChatUrl: string;
+    accountsUrl: string;
 }>();
 </script>
 
@@ -20,7 +21,9 @@ const props = defineProps<{
     <Head :title="props.title" />
 
     <div v-if="!props.chat" class="mx-auto max-w-3xl space-y-4">
-        <Header :title="props.title" icon="ai-chat-spark" />
+        <Header :title="props.title" icon="ai-chat-spark">
+            <Button :href="props.accountsUrl" variant="ghost" text="Linked accounts" />
+        </Header>
         <!-- Alert's text prop is rendered as HTML; the slot keeps the message plain text. -->
         <Alert variant="warning">
             <Description>{{ props.problem ?? 'The assistant is not available.' }}</Description>
@@ -34,6 +37,7 @@ const props = defineProps<{
     >
         <div class="flex h-[calc(100vh-8rem)] min-h-[28rem] flex-col">
             <Header :title="props.title" icon="ai-chat-spark">
+                <Button :href="props.accountsUrl" variant="ghost" text="Linked accounts" />
                 <Button v-if="messages.length" :href="props.newChatUrl" icon="plus" text="New chat" />
             </Header>
 

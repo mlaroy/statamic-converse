@@ -91,11 +91,17 @@ class ServiceProvider extends AddonServiceProvider
 
         Converse::linkAccountView(function (PendingLink $link, Request $request) {
             $chatUser = $link->user();
+            $user = User::current();
 
             return view('statamic-converse::link-account', [
-                'platform' => Str::headline($link->connection()),
-                'chatName' => $chatUser->name() ?: $chatUser->username(),
-                'userName' => User::current()?->name() ?: User::current()?->email(),
+                'platform' => Str::headline(rescue(fn () => $link->platform(), $link->connection(), report: false)),
+                'connection' => $link->connection(),
+                'chatName' => $chatUser->name(),
+                'chatUsername' => $chatUser->username(),
+                'chatId' => $chatUser->id(),
+                'fromDirectMessage' => $link->thread()->isDirectMessage(),
+                'userName' => $user?->name() ?: $user?->email(),
+                'userEmail' => $user?->email(),
                 'action' => route('converse.accounts.link.store', ['token' => $link->token()]),
             ]);
         });

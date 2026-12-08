@@ -1,6 +1,9 @@
 <?php
 
 use Cascadia\StatamicConverse\Http\Controllers\AssistantController;
+use Cascadia\StatamicConverse\Http\Controllers\LinkedAccountsController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('converse', [AssistantController::class, 'show'])->name('converse.assistant');
+Route::get('converse/accounts', [LinkedAccountsController::class, 'index'])->name('converse.accounts');
+Route::delete('converse/accounts/{account}', [LinkedAccountsController::class, 'destroy'])->name('converse.accounts.destroy');
