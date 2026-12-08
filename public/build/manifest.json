@@ -1,0 +1,13 @@
+{
+  "resources/css/cp.css": {
+    "file": "assets/cp-ClOr5qd3.css",
+    "src": "resources/css/cp.css",
+    "isEntry": true
+  },
+  "resources/js/cp.js": {
+    "file": "assets/cp-CgM-DcfM.js",
+    "name": "cp",
+    "src": "resources/js/cp.js",
+    "isEntry": true
+  }
+}

@@ -1,0 +1,5 @@
+/* The Converse chat page: Statamic's add-on Tailwind setup (CP theme tokens,
+   utilities in their own layer, no preflight), scanning only this add-on's
+   components. */
+@import "@statamic/cms/tailwind.css";
+@source "../js";
