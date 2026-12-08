@@ -21,7 +21,7 @@ It ships no agent of its own. Your site registers its bot and decides what it ca
 - A database. Converse stores threads, runs and approvals in tables.
 - A queue worker. Converse answers each message on the queue. `QUEUE_CONNECTION=sync` works for local testing.
 - An AI provider key for the [Laravel AI SDK](https://github.com/laravel/ai), such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
-  The example agent uses the AI SDK's default provider, OpenAI. To use another, set `STATAMIC_CONVERSE_PROVIDER=anthropic` (or `gemini`, ...) along with that provider's key.
+  The example agent uses the AI SDK's default provider, OpenAI. To use another, see [Choosing an AI provider](#choosing-an-ai-provider).
 
 ## Install
 
@@ -40,6 +40,44 @@ Publish this add-on's config if you want to change it:
 php artisan vendor:publish --tag=statamic-converse-config
 ```
 
+## Choosing an AI provider
+
+The add-on doesn't store or look up API keys itself. The Laravel AI SDK does, from its own config file, `config/ai.php`. Each provider there has a name (`anthropic`, `openai`, `gemini` and so on) and reads its key from one `.env` variable.
+
+To choose a provider, set two things in `.env`:
+
+1. **The provider's name** in `STATAMIC_CONVERSE_PROVIDER`. It must match a provider name in `config/ai.php`.
+2. **That provider's key**, in the variable the AI SDK reads for it.
+
+For example, to use Anthropic:
+
+```env
+STATAMIC_CONVERSE_PROVIDER=anthropic
+ANTHROPIC_API_KEY=your-key
+```
+
+With `STATAMIC_CONVERSE_PROVIDER` empty, the example agent uses the AI SDK's `default` provider, `openai`, which reads `OPENAI_API_KEY`.
+
+| `STATAMIC_CONVERSE_PROVIDER` | Key variable |
+|---|---|
+| `openai` (the default) | `OPENAI_API_KEY` |
+| `anthropic` | `ANTHROPIC_API_KEY` |
+| `gemini` | `GEMINI_API_KEY` |
+| `mistral` | `MISTRAL_API_KEY` |
+| `xai` | `XAI_API_KEY` |
+| `deepseek` | `DEEPSEEK_API_KEY` |
+| `groq` | `GROQ_API_KEY` |
+| `openrouter` | `OPENROUTER_API_KEY` |
+| `ollama` (local models) | `OLLAMA_URL` (defaults to `http://localhost:11434`); no key needed |
+
+Some providers need more than a key: `azure` needs `AZURE_OPENAI_URL` and a deployment name, and `bedrock` needs AWS credentials and a region. Their variables are listed in the AI SDK's `config/ai.php`. To see or change any of this (other providers, custom URLs, the default provider), publish that file:
+
+```bash
+php artisan vendor:publish --tag=ai-config
+```
+
+If you write your own agent instead of the example one, it chooses its provider the same way any AI SDK agent does: `provider()` returns a provider name, and the key comes from `config/ai.php`. To follow the add-on's setting, return `\Cascadia\StatamicConverse\Support\AiProvider::resolve()`.
+
 ## Settings
 
 All optional, in `.env` (or publish `config/statamic-converse.php`):
@@ -47,7 +85,7 @@ All optional, in `.env` (or publish `config/statamic-converse.php`):
 | Variable | What it does | Default |
 |---|---|---|
 | `STATAMIC_CONVERSE_BOT` | The Converse bot the control panel chat talks to | none |
-| `STATAMIC_CONVERSE_PROVIDER` | The AI provider for the example agent, e.g. `anthropic` | the AI SDK's default, `openai` |
+| `STATAMIC_CONVERSE_PROVIDER` | The AI provider for the example agent, e.g. `anthropic`. Set its key too: see [Choosing an AI provider](#choosing-an-ai-provider) | the AI SDK's default, `openai` |
 | `STATAMIC_CONVERSE_NAV_LABEL` | The label of the item under Tools | `Assistant` |
 | `STATAMIC_CONVERSE_NAV_ICON` | Its icon, any name from Statamic's icon set | `ai-chat-spark` |
 | `STATAMIC_CONVERSE_SEARCH_INDEX` | A Statamic search index `search_entries` uses for text searches, so it can match content as well as titles. Results stay limited to collections the person can view. | none (titles and slugs) |
