@@ -1,0 +1,61 @@
+<?php
+
+namespace {{ namespace }};
+
+use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Tools\WriteTool;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Tools\Request;
+use Stringable;
+
+/**
+ * A write tool: a person always approves it first, it runs as the Statamic
+ * user who asked (with their control panel permissions) and saves updated_by.
+ */
+class {{ class }} extends WriteTool
+{
+    public function description(): Stringable|string
+    {
+        return 'Describe what this tool changes, for the model.';
+    }
+
+    /**
+     * Shown on the approval card. Say exactly what will change (old → new).
+     */
+    protected function approvalReason(Request $request): string
+    {
+        return "Change \"{$request['entry']}\"";
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        try {
+            $user = $this->actingUser();
+        } catch (CannotActException $e) {
+            return $this->error($e->getMessage());
+        }
+
+        $entry = $this->findEntry($user, (string) $request['entry']);
+
+        if (! $entry) {
+            return $this->error("No entry matches [{$request['entry']}].");
+        }
+
+        if ($refusal = $this->refusal($user, $entry, ['edit'])) {
+            return $this->error($refusal);
+        }
+
+        // Make the change, e.g. $entry->set('field', $request['value']);
+
+        $saved = $this->saveAs($entry, $user);
+
+        return json_encode([...$this->summarize($entry), 'saved_as' => $saved]);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'entry' => $schema->string()->required()->description('The entry\'s id, slug, URL or exact title.'),
+        ];
+    }
+}

@@ -1,0 +1,14 @@
+<?php
+
+use App\Ai\Agents\SiteAssistant;
+use Laravel\Converse\Facades\Converse;
+
+/*
+ * The site's assistant. "cp" is the control panel chat (Tools > Assistant);
+ * add "slack", "telegram" etc. once they're set up in config/converse.php.
+ * Set STATAMIC_CONVERSE_BOT=assistant so the control panel uses this bot.
+ *
+ * Try it in the terminal: php artisan converse:chat assistant --user=<statamic user id>
+ */
+Converse::agent('assistant', SiteAssistant::class)
+    ->connections(['cp', 'terminal']);

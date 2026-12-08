@@ -1,0 +1,9 @@
+/vendor
+/node_modules
+/public/hot
+composer.lock
+package-lock.json
+.phpunit.result.cache
+/.phpunit.cache
+/tests/__fixtures__/dev-null
+.DS_Store

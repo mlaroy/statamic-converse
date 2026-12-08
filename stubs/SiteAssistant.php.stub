@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Ai\Agents;
+
+use Cascadia\StatamicConverse\Tools\ToolRegistry;
+use Laravel\Ai\Attributes\MaxSteps;
+use Laravel\Ai\Concerns\RemembersConversations;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Promptable;
+use Stringable;
+
+/**
+ * An example bot for the Statamic control panel (and Slack or Telegram, for
+ * linked accounts). Registered in routes/bot.php. Its tools are the add-on's
+ * registry (config('statamic-converse.tools') plus any tool packs) and your
+ * own; write tools should extend Cascadia\StatamicConverse\Tools\WriteTool.
+ */
+#[MaxSteps(8)]
+class SiteAssistant implements Agent, Conversational, HasTools
+{
+    use Promptable, RemembersConversations;
+
+    public function instructions(): Stringable|string
+    {
+        return <<<'MD'
+        You help the site's editors look after its content.
+
+        - Answer from your tools only. Never guess an entry's status or URL.
+        - To find entries, use search_entries; for one entry's details, use get_entry.
+        - To publish or unpublish, call publish_entries or unpublish_entries once with every entry (one approval for the batch). Nothing is ever deleted.
+        - Every change needs a person to approve it and runs as that person, with their control panel permissions. If a tool refuses, pass on its reason and don't retry.
+        - Keep replies short: a line of context, then bullets with links.
+        MD;
+    }
+
+    public function tools(): iterable
+    {
+        return [
+            ...app(ToolRegistry::class)->tools(),
+            // new \App\Ai\Tools\YourTool,
+        ];
+    }
+}

@@ -1,0 +1,134 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tools;
+
+use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\CannotActException;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Tools\Request;
+use Stringable;
+
+/**
+ * Publishes entries (one or many). A batch is one approval that names every
+ * entry. All or nothing: if any entry can't be found or the user can't
+ * publish it, nothing changes. Collections with revisions are refused.
+ */
+class PublishEntries extends WriteTool
+{
+    public const MAX_BATCH = 20;
+
+    protected bool $publish = true;
+
+    public function name(): string
+    {
+        return $this->publish ? 'publish_entries' : 'unpublish_entries';
+    }
+
+    public function description(): Stringable|string
+    {
+        return $this->publish
+            ? 'Publish one or more entries so they appear on the website. Pass every entry in one call; a person approves the whole batch.'
+            : 'Unpublish one or more entries so they no longer appear on the website. Nothing is deleted. Pass every entry in one call; a person approves the whole batch.';
+    }
+
+    protected function approvalReason(Request $request): string
+    {
+        $user = Container::getInstance()->make(ActingUser::class)->find();
+        $from = $this->publish ? 'draft' : 'published';
+        $to = $this->publish ? 'published' : 'draft';
+
+        $lines = collect($this->references($request))->map(function (string $reference) use ($user, $from, $to): string {
+            $entry = $user ? $this->findEntry($user, $reference) : null;
+
+            if (! $entry) {
+                return "• {$reference} (not found; will be refused)";
+            }
+
+            return $entry->published() === $this->publish
+                ? "• {$entry->get('title')} (already {$to})"
+                : "• {$entry->get('title')} ({$from} → {$to})";
+        });
+
+        $verb = $this->publish ? 'Publish' : 'Unpublish';
+
+        return "{$verb} {$lines->count()} ".str('entry')->plural($lines->count())." on the live website:\n".$lines->implode("\n");
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        $references = $this->references($request);
+
+        if ($references === []) {
+            return $this->error('Name at least one entry.');
+        }
+
+        if (count($references) > self::MAX_BATCH) {
+            return $this->error('At most '.self::MAX_BATCH.' entries at a time.');
+        }
+
+        try {
+            $user = $this->actingUser();
+        } catch (CannotActException $e) {
+            return $this->error($e->getMessage().' Nothing was changed.');
+        }
+
+        $entries = [];
+
+        foreach ($references as $reference) {
+            $entry = $this->findEntry($user, $reference);
+
+            if (! $entry) {
+                return $this->error("No entry matches [{$reference}]. Nothing was changed.");
+            }
+
+            if ($refusal = $this->refusal($user, $entry, ['edit', 'publish'], allowWorkingCopy: false)) {
+                return $this->error($refusal.' Nothing was changed.');
+            }
+
+            $entries[$entry->id()] = $entry;
+        }
+
+        $changed = [];
+        $unchanged = [];
+
+        foreach ($entries as $entry) {
+            if ($entry->published() === $this->publish) {
+                $unchanged[] = (string) $entry->get('title');
+
+                continue;
+            }
+
+            $entry->published($this->publish);
+            $this->saveAs($entry, $user);
+            $changed[] = $this->summarize($entry);
+        }
+
+        return json_encode([
+            $this->publish ? 'published' : 'unpublished' => $changed,
+            $this->publish ? 'already_published' : 'already_draft' => $unchanged,
+            'by' => $this->userName($user),
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function references(Request $request): array
+    {
+        return collect((array) ($request['entries'] ?? []))
+            ->map(fn ($reference): string => trim((string) $reference))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'entries' => $schema->array()->items($schema->string())->required()
+                ->description('Ids, slugs, URLs or exact titles of the entries, all in this one call.'),
+        ];
+    }
+}
