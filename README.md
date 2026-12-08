@@ -18,8 +18,9 @@ It ships no agent of its own. Your site registers its bot and decides what it ca
 - PHP 8.4
 - Laravel 13.38 or later (Converse needs it; many Statamic 6 sites are still on Laravel 12)
 - Statamic 6
-- A database. Converse stores threads, runs and approvals in tables.
-- A queue worker. Converse answers each message on the queue. `QUEUE_CONNECTION=sync` works for local testing.
+- A database, but SQLite is enough. Your content and users stay flat-file; only the chat's own data (conversations, turns, pending approvals, linked chat accounts) goes in tables. A new Statamic site already has `DB_CONNECTION=sqlite` and an empty `database/database.sqlite`, so there's nothing to install. See [Flat-file sites](#flat-file-sites).
+- A queue. The control panel chat works with `QUEUE_CONNECTION=sync`. Slack, Teams and Telegram need a real queue (`database` is fine) and a running worker, because those apps expect a reply within a few seconds.
+- A cache store that supports locks, which Converse uses so one conversation handles one message at a time. The default `file` store works, as do `database` and `redis`. The `array` store doesn't.
 - An AI provider key for the [Laravel AI SDK](https://github.com/laravel/ai), such as `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
   The example agent uses the AI SDK's default provider, OpenAI. To use another, see [Choosing an AI provider](#choosing-an-ai-provider).
 
@@ -87,6 +88,32 @@ php artisan vendor:publish --tag=ai-config
 ```
 
 If you write your own agent instead of the example one, it chooses its provider the same way any AI SDK agent does: `provider()` returns a provider name, and the key comes from `config/ai.php`. To follow the add-on's setting, return `\Cascadia\StatamicConverse\Support\AiProvider::resolve()`.
+
+## Flat-file sites
+
+This add-on works on a normal flat-file Statamic site.
+
+- Entries, pages, collections and users stay in files. Nothing about how you edit content changes.
+- The chat's own data lives in a database: conversations and messages, each turn's progress, approvals waiting for a click, and linked chat accounts. Converse and the Laravel AI SDK only store these in tables; there's no flat-file option.
+- SQLite covers that: one file in `database/`, with no server to run. The installer's migration step creates the tables in it.
+- Statamic users can stay flat-file. Converse can only link chat accounts to database models, so for each linked flat-file user the add-on keeps a small record with just their user id (table `statamic_converse_accounts`). If you move users to the database later, links keep working as long as the users keep the same ids.
+- The SQLite file holds chat history, not content, so keep it out of Git. Laravel's default `database/.gitignore` already excludes `*.sqlite` files; leave that in place, especially if you use Statamic's Git automation.
+
+## Good to know
+
+Things that aren't obvious until they bite:
+
+- **Restart the queue worker after changing `.env`.** A running worker keeps the settings it started with. A common symptom: Slack replies fail with `not_authed` because the worker started before the Slack token was added.
+- **Cached config.** If you run `php artisan config:cache` (most deploys do), `.env` changes only apply after `php artisan config:clear` or another `config:cache`.
+- **Each message costs money.** Every reply calls your AI provider on your account. Converse limits each person to 10 messages a minute in the control panel chat by default.
+- **What goes to the AI provider.** The messages people type, plus what the tools return: entry titles, statuses, URLs and field values. Fields hidden in the blueprint, and users' emails and passwords, are never sent. Check your provider's data terms before pointing it at private content.
+- **Approvals expire after an hour,** and only the person who asked can click Approve or Reject. After an hour, ask again. Change it with Converse's `turns.approval_ttl` setting.
+- **Direct messages only, by default.** In Slack or Teams channels, several people's messages can merge into one request, so the tools only work in DMs with the bot. Set `STATAMIC_CONVERSE_CHANNELS=true` to allow channels.
+- **Scheduled posts can't change content.** If your bot posts on a schedule, it can read but never offer write tools, because no one is asking.
+- **Collections with revisions:** publishing and unpublishing there are always refused, so those changes still go through review in the control panel. For your own write tools that edit fields, the `revisions` config option can save a working copy for review instead of refusing.
+- **The search index builds once, then keeps itself up to date** whenever entries are saved. If you change which fields it covers, rebuild it: `php please search:update <index>`.
+- **Chat apps need a public HTTPS address.** Slack and the others send messages to your site, so `*.test` sites can't receive them. Locally, share the site with `herd share`, Expose or ngrok. Free share addresses usually change each time they start, so the chat app's settings need updating when that happens.
+- **Two names for the same person.** In Slack, the bot acts as whoever linked that Slack account. A shared Slack login means a shared Statamic user, so link personal accounts only.
 
 ## Settings
 
@@ -208,7 +235,35 @@ Tool packs should build their write tools on `WriteTool` (or the `WritesAsStatam
 
 ## Slack, Telegram and linked accounts
 
-Set up the platform with Converse first (`php artisan converse:setup slack`), add its connection to your bot, and you're chatting.
+Set up the platform with Converse, add its connection to your bot, and connect each person's account once.
+
+### Connecting a Slack app, step by step
+
+1. **Use a real queue.** In `.env`, set `QUEUE_CONNECTION=database`, then start a worker in its own terminal with `php artisan queue:work`. Keep it running; the bot only replies while it is.
+2. **Give your site a public HTTPS address.** On a live site, that's its normal URL. Locally, run `herd share` (or Expose or ngrok) and copy the `https://` address it prints. Keep it running too.
+3. **Get a Slack configuration token.** At [api.slack.com/apps](https://api.slack.com/apps), under **Your App Configuration Tokens**, click **Generate Token** for your workspace and copy the access token (it starts with `xoxe.`). It expires after 12 hours, and Converse doesn't save it.
+4. **Run Converse's setup:** `php artisan converse:setup slack --bot=assistant` (use your bot's name).
+   - Paste the configuration token and agree to create the app. Don't also click "Create an App" on Slack's site; the command has already done it.
+   - When it shows the install link, open it and install the app to your workspace. Then, on the app's **OAuth & Permissions** page, copy the **Bot User OAuth Token** (`xoxb-…`) and paste it into the terminal.
+   - When it asks for the public URL, paste the address from step 2.
+   - It writes `SLACK_BOT_TOKEN` and `SLACK_WEBHOOK_SECRET` to `.env`, and points Slack's events and button clicks at `<your-url>/converse/assistant/slack`.
+5. **Add Slack to your bot** in `routes/bot.php`, with the middleware that asks people to connect first:
+
+   ```php
+   Converse::agent('assistant', SiteAssistant::class)
+       ->connections(['cp', 'terminal', 'slack'])
+       ->middleware(RequireLinkedAccount::class);
+   ```
+
+6. **Restart the queue worker** (Ctrl+C, then `php artisan queue:work` again), so it picks up the new Slack settings.
+7. **Connect your account.** Sign in to the control panel in your browser. In Slack, send the bot a direct message. It replies with a **Connect account** button. Click it, check the details on the page, and click **Connect**. From then on, the bot acts as you.
+8. **Try it.** Ask "What pages are on the site?", then something that changes content, such as "Unpublish the About page". You'll get **Approve** and **Reject** buttons; nothing changes until you click Approve.
+
+If your local share address changes (free tunnels do), run `php artisan converse:setup slack --bot=assistant` again and keep the existing app; it updates the addresses.
+
+Telegram and Teams follow the same pattern with `converse:setup telegram` or `converse:setup teams`. See the [Converse docs](https://github.com/laravel/converse) for their details.
+
+### How accounts are matched
 
 A Slack or Telegram user isn't a Statamic user, so the add-on resolves them through Converse's [linked accounts](https://github.com/laravel/converse). Each person connects their chat account once; after that, the bot acts as their Statamic user, with their permissions, like anywhere else. Unconnected chat users are refused, and the bot says why. The tools only work in direct messages with the bot unless you turn on `STATAMIC_CONVERSE_CHANNELS`.
 
