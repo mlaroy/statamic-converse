@@ -40,6 +40,18 @@ Publish this add-on's config if you want to change it:
 php artisan vendor:publish --tag=statamic-converse-config
 ```
 
+## Settings
+
+All optional, in `.env` (or publish `config/statamic-converse.php`):
+
+| Variable | What it does | Default |
+|---|---|---|
+| `STATAMIC_CONVERSE_BOT` | The Converse bot the control panel chat talks to | none |
+| `STATAMIC_CONVERSE_PROVIDER` | The AI provider for the example agent, e.g. `anthropic` | the AI SDK's default, `openai` |
+| `STATAMIC_CONVERSE_NAV_LABEL` | The label of the item under Tools | `Assistant` |
+| `STATAMIC_CONVERSE_NAV_ICON` | Its icon, any name from Statamic's icon set | `ai-chat-spark` |
+| `STATAMIC_CONVERSE_SEARCH_INDEX` | A Statamic search index `search_entries` uses for text searches, so it can match content as well as titles. Results stay limited to collections the person can view. | none (titles and slugs) |
+
 ## Registering a bot
 
 Publish the example agent and bot file to start from:
