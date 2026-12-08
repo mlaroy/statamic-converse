@@ -23,8 +23,9 @@ function display(value: unknown): string {
 <template>
     <div class="space-y-3">
         <div class="space-y-1">
-            <Heading :text="`${toolTitle(approval.tool)} needs approval`" />
-            <Description v-if="approval.reason" class="whitespace-pre-line" :text="approval.reason" />
+            <Heading>{{ toolTitle(approval.tool) }} needs approval</Heading>
+            <!-- Statamic's Description renders its text prop as HTML, so the reason (entry titles, tool arguments) goes in the slot as plain text. -->
+            <Description v-if="approval.reason" class="whitespace-pre-line">{{ approval.reason }}</Description>
         </div>
 
         <details v-if="Object.keys(approval.arguments).length" class="text-xs text-gray-500 dark:text-gray-400">
@@ -37,7 +38,7 @@ function display(value: unknown): string {
             </dl>
         </details>
 
-        <Description v-if="decision" :text="`${decision.action === 'approve' ? 'Approved' : 'Rejected'}. Waiting for the other answers.`" />
+        <Description v-if="decision">{{ decision.action === 'approve' ? 'Approved' : 'Rejected' }}. Waiting for the other answers.</Description>
 
         <div v-else class="flex gap-2">
             <Button variant="primary" size="sm" icon="checkmark" text="Approve" :disabled @click="$emit('approve')" />

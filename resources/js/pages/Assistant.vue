@@ -21,7 +21,10 @@ const props = defineProps<{
 
     <div v-if="!props.chat" class="mx-auto max-w-3xl space-y-4">
         <Header :title="props.title" icon="ai-chat-spark" />
-        <Alert variant="warning" :text="props.problem ?? 'The assistant is not available.'" />
+        <!-- Alert's text prop is rendered as HTML; the slot keeps the message plain text. -->
+        <Alert variant="warning">
+            <Description>{{ props.problem ?? 'The assistant is not available.' }}</Description>
+        </Alert>
     </div>
 
     <Chat
@@ -68,7 +71,9 @@ const props = defineProps<{
                         <Button variant="ghost" size="xs" text="Dismiss" @click="clearError()" />
                     </div>
                 </Alert>
-                <Alert v-if="waitingSeconds !== null" variant="warning" :text="`Too many messages. Sending again in ${waitingSeconds}s.`" />
+                <Alert v-if="waitingSeconds !== null" variant="warning">
+                    <Description>Too many messages. Sending again in {{ waitingSeconds }}s.</Description>
+                </Alert>
                 <ChatComposer :composer :streaming @cancel="cancel()" />
             </footer>
         </div>

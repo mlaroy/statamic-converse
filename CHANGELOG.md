@@ -18,3 +18,7 @@ First release, a proof of concept.
 - Tools: `search_entries`, `get_entry`, `publish_entries`, `unpublish_entries`.
 - Tool registry that other packages can add tools to.
 - `php please make:converse-tool`, and an example agent and `routes/bot.php` to publish.
+
+### Security
+
+- The CP shows approval reasons, errors and notices as plain text. Statamic's `Description` and `Alert` render their `text` prop as HTML, so dynamic text now goes in their slots.
