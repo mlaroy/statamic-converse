@@ -224,7 +224,11 @@ Converse::agent('assistant', SiteAssistant::class)
 
 An unconnected Slack user then gets a **Connect account** button. It opens a page on your site. If they aren't signed in, it sends them to the control panel login first and back afterwards. The page shows the chat account's platform, username and account id, and warns people not to continue with a link someone else sent them. They confirm, and they're connected.
 
-Each person can see the chat accounts linked to them, and unlink any, under **Tools → Assistant → Linked accounts**.
+### Linked accounts page
+
+Each person can see the chat accounts linked to their own Statamic user, and unlink any of them, on the **Linked accounts** page. To get there, open **Tools → Assistant** and click **Linked accounts** at the top of the chat, or go straight to `/cp/converse/accounts`.
+
+The page lists each linked account's platform, display name, username, account id and when it was connected. Unlinking takes effect immediately: the next message from that chat account gets the **Connect account** button again. People only ever see their own links, and the page needs the same "Use the Converse assistant" permission as the chat. When a user is deleted, their links are removed automatically.
 
 This works with Statamic's default flat-file users and with [database users](https://statamic.dev/tips/storing-users-in-a-database). Converse can only link to an Eloquent model, so for a flat-file user the add-on links a small `StatamicAccount` record holding their user id (table `statamic_converse_accounts`). Database users link their real model. If you link some other model, give it a `toStatamicUser()` method.
 
