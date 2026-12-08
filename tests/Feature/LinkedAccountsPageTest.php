@@ -8,6 +8,7 @@ use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\Models\LinkedAccount;
 use Laravel\Converse\User as ConverseUser;
+use Statamic\Events\UserDeleted;
 
 /**
  * CP > Tools > Assistant > Linked accounts: people see and unlink only
@@ -75,5 +76,20 @@ class LinkedAccountsPageTest extends TestCase
 
         $this->actingAs($user)->get(cp_route('converse.accounts'))->assertForbidden();
         $this->actingAs($user)->delete(cp_route('converse.accounts.destroy', $linked->id))->assertForbidden();
+    }
+
+    public function test_deleting_a_user_removes_their_links_and_account_row(): void
+    {
+        $gone = $this->staff('gone', ['access cp']);
+        $this->staff('stays', ['access cp']);
+        $this->link('gone', 'U-GONE');
+        $this->link('gone', '777', 'telegram');
+        $kept = $this->link('stays', 'U-STAYS');
+
+        event(new UserDeleted($gone));
+
+        $this->assertSame([$kept->id], LinkedAccount::query()->pluck('id')->all());
+        $this->assertFalse(StatamicAccount::query()->whereKey('gone')->exists());
+        $this->assertTrue(StatamicAccount::query()->whereKey('stays')->exists());
     }
 }

@@ -29,3 +29,4 @@ First release, a proof of concept.
 - A slug, URL or title that matches more than one entry is refused, with the matches and their ids. Approval cards show each entry's collection, and its site on multisite.
 - The connect page shows the chat account's platform, username and account id, and warns against links someone else sent.
 - **Linked accounts** in the CP (from the Assistant page): people see the chat accounts linked to them and can unlink any. Only their own.
+- Deleting a Statamic user removes their linked chat accounts and their `statamic_converse_accounts` row.
