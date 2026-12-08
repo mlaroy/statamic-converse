@@ -51,6 +51,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Chat app channels
+    |--------------------------------------------------------------------------
+    |
+    | On Slack, Telegram and other chat apps the tools only run in direct
+    | messages. In a channel, messages from several people can end up in one
+    | turn, so someone could get the bot to act with another person's
+    | account. Turn this on only if you trust everyone in those channels.
+    | The control panel chat and the terminal aren't affected.
+    |
+    */
+
+    'channels' => (bool) env('STATAMIC_CONVERSE_CHANNELS', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Navigation
     |--------------------------------------------------------------------------
     |

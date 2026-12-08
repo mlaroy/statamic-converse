@@ -100,6 +100,7 @@ All optional, in `.env` (or publish `config/statamic-converse.php`):
 | `STATAMIC_CONVERSE_NAV_ICON` | Its icon, any name from Statamic's icon set | `ai-chat-spark` |
 | `STATAMIC_CONVERSE_CREATE_INDEX` | Let the add-on define the search index itself (the installer turns this on). Ignored if your search config already has an index with that name | `false` |
 | `STATAMIC_CONVERSE_INDEX_COLLECTIONS` / `_FIELDS` / `_DRAFTS` | That index's collections (`*` for all), fields and whether it includes drafts | `*` / `title,content` / `true` |
+| `STATAMIC_CONVERSE_CHANNELS` | Let the tools run in Slack or Telegram channels and groups, not only in direct messages. In a channel, several people's messages can end up in one turn, so leave this off unless you trust everyone there. The control panel and terminal aren't affected | `false` |
 | `STATAMIC_CONVERSE_SEARCH_INDEX` | A Statamic search index `search_entries` uses for text searches, so it can match content as well as titles. Results stay limited to collections the person can view. | none (titles and slugs) |
 
 A dedicated index works best: your collections, with the fields that hold readable text. Statamic's indexes skip drafts unless you give them a filter; to let editors find drafts too, use the add-on's filter:
@@ -171,6 +172,7 @@ This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicCo
 - **runs as the person asking.** `actingUser()` returns their Statamic user, or throws `CannotActException` with a reason the bot can pass on.
 - **checks the control panel's own permissions.** `refusal($user, $entry, ['edit', 'publish'])` runs Statamic's entry policies and returns why not, or null.
 - **saves as that person.** `saveAs($entry, $user)` sets `updated_by`.
+- **only runs when a person asked.** Write tools aren't offered on turns started by a schedule or `$thread->prompt()`, or in chat app channels (see `STATAMIC_CONVERSE_CHANNELS`). `WriteTool::shouldRegister()` decides; Converse and the registry both check it.
 - **respects revisions.** On collections with revisions, `refusal()` refuses by default. Set `'revisions' => 'working_copy'` in the config and `saveAs()` saves the change as a working copy for review instead. Publishing and unpublishing are always refused on those collections.
 
 If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (implement `Approvable` and `Tool` yourself). Read-only tools can use `ActsAsStatamicUser` for `actingUser()`, `viewableCollections()` and `findEntry()`, which only see collections the person can view (`view {collection} entries`).
@@ -208,7 +210,7 @@ Tool packs should build their write tools on `WriteTool` (or the `WritesAsStatam
 
 Set up the platform with Converse first (`php artisan converse:setup slack`), add its connection to your bot, and you're chatting.
 
-A Slack or Telegram user isn't a Statamic user, so the add-on resolves them through Converse's [linked accounts](https://github.com/laravel/converse). Each person connects their chat account once; after that, the bot acts as their Statamic user, with their permissions, like anywhere else. Unconnected chat users are refused, and the bot says why.
+A Slack or Telegram user isn't a Statamic user, so the add-on resolves them through Converse's [linked accounts](https://github.com/laravel/converse). Each person connects their chat account once; after that, the bot acts as their Statamic user, with their permissions, like anywhere else. Unconnected chat users are refused, and the bot says why. The tools only work in direct messages with the bot unless you turn on `STATAMIC_CONVERSE_CHANNELS`.
 
 To ask people to connect before anything else, add Converse's `RequireLinkedAccount` middleware to your bot. It skips the control panel chat and the terminal, where the user is already known:
 

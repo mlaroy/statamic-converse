@@ -77,16 +77,17 @@ abstract class TestCase extends AddonTestCase
     }
 
     /**
-     * Run the callback as a conversation turn by this chat user on this connection.
+     * Run the callback as a conversation turn by this chat user on this
+     * connection. Chat app turns are direct messages unless told otherwise.
      */
-    protected function inThread(string $connection, string $chatUserId, Closure $callback): mixed
+    protected function inThread(string $connection, string $chatUserId, Closure $callback, bool $directMessage = true): mixed
     {
         // Build the thread the way the real driver does. The web driver puts no
         // user on the thread, only its owner ("<type>:<key>", or "session:..."
         // for a guest) as the channel id; see WebDriver::owner() and ::thread().
         $thread = $connection === 'cp'
             ? new Thread($connection, $chatUserId === '' ? 'session:guest' : 'Statamic\\Auth\\File\\User:'.$chatUserId, 'test-thread', directMessage: true)
-            : new Thread($connection, 'test-channel', 'test-thread', new ConverseUser($chatUserId));
+            : new Thread($connection, 'test-channel', 'test-thread', new ConverseUser($chatUserId), directMessage: $directMessage);
 
         return app(ThreadContext::class)->for($thread, $callback);
     }

@@ -38,8 +38,17 @@ class PublishEntries extends WriteTool
         $from = $this->publish ? 'draft' : 'published';
         $to = $this->publish ? 'published' : 'draft';
 
-        $lines = collect($this->references($request))->map(function (string $reference) use ($user, $from, $to): string {
-            $entry = $user ? $this->findEntry($user, $reference) : null;
+        $references = collect($this->references($request));
+        $verb = $this->publish ? 'Publish' : 'Unpublish';
+        $heading = "{$verb} {$references->count()} ".str('entry')->plural($references->count()).' on the live website:';
+
+        if (! $user) {
+            return $heading."\n".$references->map(fn (string $reference): string => "• {$reference}")->implode("\n")
+                ."\n\nNo one is signed in as a Statamic user for this chat, so this change can't run.";
+        }
+
+        $lines = $references->map(function (string $reference) use ($user, $from, $to): string {
+            $entry = $this->findEntry($user, $reference);
 
             if (! $entry) {
                 return "• {$reference} (not found; will be refused)";
@@ -50,9 +59,7 @@ class PublishEntries extends WriteTool
                 : "• {$entry->get('title')} ({$from} → {$to})";
         });
 
-        $verb = $this->publish ? 'Publish' : 'Unpublish';
-
-        return "{$verb} {$lines->count()} ".str('entry')->plural($lines->count())." on the live website:\n".$lines->implode("\n");
+        return $heading."\n".$lines->implode("\n");
     }
 
     public function handle(Request $request): Stringable|string

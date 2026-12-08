@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Support;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Laravel\Converse\Accounts\AccountLinker;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Exceptions\ConverseException;
@@ -15,25 +16,23 @@ use Throwable;
 /**
  * Works out which Statamic user is behind the current conversation turn.
  *
- * - On "web" and "terminal" connections it's the signed-in application user
- *   (or converse:chat --user). The web driver doesn't put the user on the
- *   thread: it keeps them in the thread's channel id ("owner"), which the
- *   server builds as "<participant type>:<key>" from the signed-in user
- *   (WebDriver::owner()), never from anything the browser sends. Guests are
- *   "session:<id>" and are refused.
- * - On every other connection (Slack, Telegram, Teams...) the chat user is a
- *   platform account. It resolves through Converse's linked accounts to an
- *   application (Eloquent) user, then to its Statamic user.
+ * - On the add-on's CP connection (statamic-converse.connection) and the
+ *   terminal it's the signed-in application user (or converse:chat --user).
+ *   The web driver doesn't put the user on the thread: it keeps them in the
+ *   thread's channel id ("owner"), which the server builds as
+ *   "<participant type>:<key>" from the signed-in user (WebDriver::owner()),
+ *   never from anything the browser sends. The type must be a Statamic user
+ *   (or the app's user model). Guests are "session:<id>" and are refused.
+ *   Other web connections are not trusted.
+ * - On chat apps (Slack, Telegram, Teams...) the chat user is a platform
+ *   account. It resolves through Converse's linked accounts to an application
+ *   user, then to its Statamic user. Only in direct messages, unless
+ *   statamic-converse.channels is on.
+ * - Turns nobody asked for (schedules, $thread->prompt()) have an anonymous
+ *   user and never act for anyone.
  */
 class ActingUser
 {
-    /**
-     * Drivers whose thread user is an application user.
-     *
-     * @var list<string>
-     */
-    public const APP_USER_DRIVERS = ['web', 'terminal'];
-
     public function __construct(
         protected ThreadContext $context,
         protected ConverseManager $connections,
@@ -47,11 +46,11 @@ class ActingUser
     {
         $thread = $this->context->thread();
 
-        if (! $thread) {
-            throw new CannotActException('This only works inside a chat, as a signed-in Statamic user.');
+        if ($refusal = $this->refusal($thread)) {
+            throw new CannotActException($refusal);
         }
 
-        if (in_array($this->driver($thread), self::APP_USER_DRIVERS, true)) {
+        if ($this->isAppUserConnection($thread)) {
             $id = $this->appUserId($thread)
                 ?? throw new CannotActException("I can't tell who is asking, so I can't act for them. Sign in to the control panel and ask there.");
 
@@ -59,13 +58,54 @@ class ActingUser
                 ?? throw new CannotActException('Only Statamic users can do this. Sign in to the control panel and ask there.');
         }
 
-        $chatUser = $thread->user();
+        return $this->fromLinkedAccount($thread);
+    }
 
-        if (! $chatUser || $chatUser->isAnonymous() || $chatUser->isBot()) {
-            throw new CannotActException("I can't tell who is asking, so I can't act for them. Sign in to the control panel and ask there.");
+    /**
+     * Why this turn can't act for anyone, before looking anyone up: no chat,
+     * nobody asked (a schedule or prompt), or a shared channel. Null when it
+     * might. Write tools aren't offered at all when this isn't null.
+     */
+    public function refusal(?Thread $thread): ?string
+    {
+        if (! $thread) {
+            return 'This only works inside a chat, as a signed-in Statamic user.';
         }
 
-        return $this->fromLinkedAccount($thread);
+        $chatUser = $thread->user();
+
+        if ($chatUser && ($chatUser->isAnonymous() || $chatUser->isBot() || $chatUser->isSelf())) {
+            return "No one is signed in for this turn (it wasn't started by a person), so I can't act for anyone or change anything.";
+        }
+
+        if ($this->isAppUserConnection($thread)) {
+            return null;
+        }
+
+        if (! $chatUser) {
+            return "I can't tell who is asking, so I can't act for them. Sign in to the control panel and ask there.";
+        }
+
+        if (! config('statamic-converse.channels') && ! $thread->isDirectMessage()) {
+            return 'I only work in direct messages, so other people in this channel can\'t act through your account. Send me a direct message instead.';
+        }
+
+        return null;
+    }
+
+    /**
+     * The CP chat's own connection, or the terminal: connections whose
+     * thread belongs to a signed-in application user.
+     */
+    public function isAppUserConnection(Thread $thread): bool
+    {
+        if ($thread->connection() === 'terminal' || $this->driver($thread) === 'terminal') {
+            return true;
+        }
+
+        $cp = config('statamic-converse.connection');
+
+        return filled($cp) && $thread->connection() === $cp;
     }
 
     /**
@@ -81,7 +121,7 @@ class ActingUser
     }
 
     /**
-     * The application user id on web and terminal connections: the thread
+     * The application user id on the CP connection and terminal: the thread
      * user when the driver sets one (terminal), the driver's participant, or
      * the key in the web thread's owner ("<type>:<key>", never "session:...").
      */
@@ -105,7 +145,35 @@ class ActingUser
 
         [$type, $key] = array_pad(explode(':', (string) $thread->channel()->id(), 2), 2, '');
 
-        return $type !== '' && $type !== 'session' && $key !== '' ? $key : null;
+        return $key !== '' && $this->isUserType($type) ? $key : null;
+    }
+
+    /**
+     * Whether a web owner's participant type is a Statamic user: a class
+     * that implements Statamic's user contract, or the app's user model
+     * (by class or morph alias). Anything else ("session", other models) isn't.
+     */
+    protected function isUserType(string $type): bool
+    {
+        if ($type === '' || $type === 'session') {
+            return false;
+        }
+
+        $class = Relation::getMorphedModel($type) ?? $type;
+
+        if (! class_exists($class)) {
+            return false;
+        }
+
+        if (is_a($class, StatamicUser::class, true)) {
+            return true;
+        }
+
+        $guard = config('statamic.users.guards.cp', 'web');
+        $provider = config("auth.guards.{$guard}.provider", 'users');
+        $model = config("auth.providers.{$provider}.model") ?? config('auth.providers.users.model');
+
+        return is_string($model) && $model !== '' && is_a($class, $model, true);
     }
 
     protected function fromLinkedAccount(Thread $thread): StatamicUser

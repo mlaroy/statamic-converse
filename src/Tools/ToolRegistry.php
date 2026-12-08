@@ -4,6 +4,8 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Illuminate\Contracts\Container\Container;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 
 /**
  * The tools a site's bot can pick up in one call: the add-on's basic tools,
@@ -55,12 +57,20 @@ class ToolRegistry
     }
 
     /**
-     * Fresh instances of every registered tool.
+     * Fresh instances of every registered tool. Inside a conversation, tools
+     * whose shouldRegister(Thread) says no are left out (write tools on
+     * scheduled turns, for example), as Converse does for its own tools.
      *
      * @return list<Tool>
      */
     public function tools(): array
     {
-        return array_map(fn (string $tool): Tool => $this->container->make($tool), $this->classes());
+        $thread = $this->container->make(ThreadContext::class)->thread();
+
+        $tools = array_map(fn (string $tool): Tool => $this->container->make($tool), $this->classes());
+
+        return array_values(array_filter($tools, fn (Tool $tool): bool => ! $thread instanceof Thread
+            || ! method_exists($tool, 'shouldRegister')
+            || $this->container->call([$tool, 'shouldRegister'], [Thread::class => $thread]) === true));
     }
 }

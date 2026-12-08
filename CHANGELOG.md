@@ -22,3 +22,6 @@ First release, a proof of concept.
 ### Security
 
 - The CP shows approval reasons, errors and notices as plain text. Statamic's `Description` and `Alert` render their `text` prop as HTML, so dynamic text now goes in their slots.
+- Write tools aren't offered on scheduled or prompted turns, where nobody asked and anyone could approve. When no one can be resolved, the approval card says the change can't run.
+- On chat apps the tools only work in direct messages. `STATAMIC_CONVERSE_CHANNELS=true` allows channels.
+- Only the add-on's CP connection and the terminal can name an application user, and a web owner's type must be a Statamic user (or the app's user model).
