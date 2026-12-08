@@ -27,8 +27,18 @@ It ships no agent of its own. Your site registers its bot and decides what it ca
 
 ```bash
 composer require mlaroy/statamic-converse
-php artisan migrate
+php please statamic-converse:install
 ```
+
+The installer walks you through setup and writes each choice to `.env`, so you can change any of them later by hand:
+
+1. **AI provider:** pick one, and paste its API key if it isn't in `.env` yet (the input is hidden).
+2. **Bot:** add the example "assistant" bot, or name your own.
+3. **Menu item:** keep the default (Tools → Assistant) or choose your own label and icon.
+4. **Search:** create a new index for the assistant (choose its collections, fields, and whether to include drafts; it's built straight away), use an existing index, or skip the index and match titles only.
+5. **Migrations:** run them now or later.
+
+To set things up by hand instead, run `php artisan migrate` and use the settings below.
 
 The migrations create the Laravel AI SDK and Converse tables, and change their user id columns to strings, because Statamic user ids are UUIDs. If you'd rather publish and manage the migrations yourself, set `'migrations' => false` in the config and publish them with `php artisan vendor:publish --tag=statamic-converse-migrations` (plus the AI SDK's and Converse's own tags).
 
@@ -88,6 +98,8 @@ All optional, in `.env` (or publish `config/statamic-converse.php`):
 | `STATAMIC_CONVERSE_PROVIDER` | The AI provider for the example agent, e.g. `anthropic`. Set its key too: see [Choosing an AI provider](#choosing-an-ai-provider) | the AI SDK's default, `openai` |
 | `STATAMIC_CONVERSE_NAV_LABEL` | The label of the item under Tools | `Assistant` |
 | `STATAMIC_CONVERSE_NAV_ICON` | Its icon, any name from Statamic's icon set | `ai-chat-spark` |
+| `STATAMIC_CONVERSE_CREATE_INDEX` | Let the add-on define the search index itself (the installer turns this on). Ignored if your search config already has an index with that name | `false` |
+| `STATAMIC_CONVERSE_INDEX_COLLECTIONS` / `_FIELDS` / `_DRAFTS` | That index's collections (`*` for all), fields and whether it includes drafts | `*` / `title,content` / `true` |
 | `STATAMIC_CONVERSE_SEARCH_INDEX` | A Statamic search index `search_entries` uses for text searches, so it can match content as well as titles. Results stay limited to collections the person can view. | none (titles and slugs) |
 
 A dedicated index works best: your collections, with the fields that hold readable text. Statamic's indexes skip drafts unless you give them a filter; to let editors find drafts too, use the add-on's filter:

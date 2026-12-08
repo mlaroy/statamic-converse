@@ -2,7 +2,9 @@
 
 namespace Cascadia\StatamicConverse;
 
+use Cascadia\StatamicConverse\Console\Install;
 use Cascadia\StatamicConverse\Console\MakeConverseTool;
+use Cascadia\StatamicConverse\Search\IncludeDrafts;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Laravel\Ai\AiServiceProvider;
@@ -22,6 +24,7 @@ class ServiceProvider extends AddonServiceProvider
     ];
 
     protected $commands = [
+        Install::class,
         MakeConverseTool::class,
     ];
 
@@ -36,6 +39,7 @@ class ServiceProvider extends AddonServiceProvider
 
         // Before any provider boots, so Converse registers the CP connection's routes.
         $this->app->booting(fn () => $this->registerCpConnection());
+        $this->app->booting(fn () => $this->registerSearchIndex());
     }
 
     public function bootAddon(): void
@@ -66,6 +70,39 @@ class ServiceProvider extends AddonServiceProvider
             ...(array) config("converse.connections.{$name}", []),
             'middleware' => config('statamic-converse.middleware'),
         ]]);
+    }
+
+    /**
+     * Defines the assistant's search index when create_search_index is on
+     * and the site hasn't defined one with that name itself.
+     */
+    protected function registerSearchIndex(): void
+    {
+        $name = config('statamic-converse.search_index');
+
+        if (! config('statamic-converse.create_search_index') || ! $name || config("statamic.search.indexes.{$name}")) {
+            return;
+        }
+
+        config(["statamic.search.indexes.{$name}" => static::searchIndexDefinition()]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function searchIndexDefinition(): array
+    {
+        $list = fn (string $value) => array_values(array_filter(array_map('trim', explode(',', $value))));
+        $collections = $list((string) config('statamic-converse.search_index_collections', '*'));
+
+        return array_filter([
+            'driver' => 'local',
+            'searchables' => in_array('*', $collections, true) || $collections === []
+                ? ['collection:*']
+                : array_map(fn ($handle) => "collection:{$handle}", $collections),
+            'fields' => $list((string) config('statamic-converse.search_index_fields', 'title,content')) ?: ['title'],
+            'filter' => config('statamic-converse.search_index_drafts', true) ? IncludeDrafts::class : null,
+        ]);
     }
 
     protected function registerPermission(): void

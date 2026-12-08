@@ -10,6 +10,8 @@ First release, a proof of concept.
 - Safety layer for write tools (`WriteTool`, `WritesAsStatamicUser`): approval always, runs as the acting Statamic user with Statamic's entry policies, saves `updated_by`, refuses or saves a working copy on collections with revisions.
 - The example agent uses `STATAMIC_CONVERSE_PROVIDER` when set, otherwise the AI SDK's default (OpenAI).
 - `STATAMIC_CONVERSE_NAV_LABEL` and `STATAMIC_CONVERSE_NAV_ICON` set the control panel item's label and icon.
+- `php please statamic-converse:install`: an interactive setup for the provider and key, bot, menu item, search index and migrations.
+- The add-on can define its own search index (`STATAMIC_CONVERSE_CREATE_INDEX` and friends).
 - `STATAMIC_CONVERSE_SEARCH_INDEX`: an optional Statamic search index that `search_entries` uses for text searches, so it can match content as well as titles.
 - Acting user per connection: the signed-in user on web and terminal connections, linked accounts on Slack, Telegram and the rest.
 - Tools: `search_entries`, `get_entry`, `publish_entries`, `unpublish_entries`.

@@ -78,6 +78,21 @@ return [
     'search_index' => env('STATAMIC_CONVERSE_SEARCH_INDEX'),
 
     /*
+    | Let the add-on define that index for you (the installer turns this on
+    | when you choose "create a new index"). It's only used when the site
+    | doesn't already define an index with that name in its own search config.
+    | Collections: handles separated by commas, or * for all of them.
+    */
+
+    'create_search_index' => (bool) env('STATAMIC_CONVERSE_CREATE_INDEX', false),
+
+    'search_index_collections' => env('STATAMIC_CONVERSE_INDEX_COLLECTIONS', '*'),
+
+    'search_index_fields' => env('STATAMIC_CONVERSE_INDEX_FIELDS', 'title,content'),
+
+    'search_index_drafts' => (bool) env('STATAMIC_CONVERSE_INDEX_DRAFTS', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Tools
     |--------------------------------------------------------------------------
