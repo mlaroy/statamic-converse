@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Http\Controllers;
 
 use Cascadia\StatamicConverse\Permissions;
+use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,6 +27,8 @@ class AssistantController
 
         if (! $bot) {
             $problem = 'No bot is set up yet. Register one in routes/bot.php and set STATAMIC_CONVERSE_BOT to its name.';
+        } elseif ($missingKey = ProviderStatus::setupProblem(User::current())) {
+            $problem = $missingKey;
         } else {
             try {
                 $chat = Converse::chat($bot, new: $request->boolean('new'), connection: config('statamic-converse.connection'));
@@ -40,6 +43,7 @@ class AssistantController
             'title' => __(config('statamic-converse.nav_label', 'Assistant')),
             'newChatUrl' => cp_route('converse.assistant', ['new' => 1]),
             'accountsUrl' => cp_route('converse.accounts'),
+            'diagnoseUrl' => cp_route('converse.diagnose'),
         ]);
     }
 }

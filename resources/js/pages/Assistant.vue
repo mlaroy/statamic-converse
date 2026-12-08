@@ -5,6 +5,7 @@
 import { Chat, type ChatPayload } from '@laravel/converse-vue';
 import { Head } from '@statamic/cms/inertia';
 import { Alert, Button, Description, Header, Heading } from '@statamic/cms/ui';
+import { provide } from 'vue';
 import ChatComposer from '../components/converse/ChatComposer.vue';
 import ChatMessage from '../components/converse/ChatMessage.vue';
 
@@ -14,7 +15,10 @@ const props = defineProps<{
     title: string;
     newChatUrl: string;
     accountsUrl: string;
+    diagnoseUrl: string;
 }>();
+
+provide('converseDiagnoseUrl', props.diagnoseUrl);
 </script>
 
 <template>

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-12-08)
+
+- Without an API key for the chosen provider, the Assistant page says so before anyone types: super users see which `.env` variable to set, everyone else is told to ask their site administrator.
+- A failed reply now says why instead of "An error occurred.": a rejected key, no credit, a usage limit, or the provider not responding. Editors get a plain "try again" message; super users get the details. No keys or raw provider responses are ever shown.
+
 ## 0.1.1 (2026-12-08)
 
 - README: status and known limits, support channel, credits.

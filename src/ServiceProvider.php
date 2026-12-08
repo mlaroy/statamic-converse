@@ -8,7 +8,9 @@ use Cascadia\StatamicConverse\Http\Controllers\LinkAccountController;
 use Cascadia\StatamicConverse\Http\Middleware\AuthenticateForLinking;
 use Cascadia\StatamicConverse\Search\IncludeDrafts;
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Laravel\Ai\AiServiceProvider;
@@ -21,6 +23,7 @@ use Statamic\Facades\CP\Nav;
 use Statamic\Facades\Permission;
 use Statamic\Facades\User;
 use Statamic\Providers\AddonServiceProvider;
+use Throwable;
 
 class ServiceProvider extends AddonServiceProvider
 {
@@ -58,6 +61,7 @@ class ServiceProvider extends AddonServiceProvider
     public function bootAddon(): void
     {
         $this->registerPermission();
+        $this->recordProviderErrors();
         $this->registerNav();
         $this->registerMigrations();
         $this->registerPublishables();
@@ -160,6 +164,21 @@ class ServiceProvider extends AddonServiceProvider
             'fields' => $list((string) config('statamic-converse.search_index_fields', 'title,content')) ?: ['title'],
             'filter' => config('statamic-converse.search_index_drafts', true) ? IncludeDrafts::class : null,
         ]);
+    }
+
+    /**
+     * Remember the latest AI provider failure (type only), so the chat can
+     * explain a failed reply. Reporting carries on as normal.
+     */
+    protected function recordProviderErrors(): void
+    {
+        $handler = $this->app->make(ExceptionHandler::class);
+
+        if (method_exists($handler, 'reportable')) {
+            $handler->reportable(function (Throwable $e) {
+                ProviderStatus::record($e);
+            });
+        }
     }
 
     protected function registerPermission(): void

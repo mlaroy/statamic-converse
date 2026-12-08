@@ -44,6 +44,7 @@ abstract class TestCase extends AddonTestCase
         $app['config']->set('cache.default', 'array');
         $app['config']->set('queue.default', 'sync');
         $app['config']->set('statamic.editions.pro', true);
+        $app['config']->set('ai.providers.openai.key', 'test-key');
         $app['config']->set('converse.connections.slack', ['driver' => 'slack', 'bot_token' => 'test', 'webhook_secret' => 'test']);
         $app['config']->set('converse.connections.telegram', ['driver' => 'telegram', 'bot_token' => 'test', 'bot_username' => 'test_bot', 'webhook_secret' => 'test']);
     }

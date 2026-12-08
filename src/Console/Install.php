@@ -246,6 +246,7 @@ class Install extends Command
         $this->call('migrate', ['--force' => true]);
         $this->summary[] = 'Migrations: done.';
     }
+
     protected function queue(): void
     {
         $this->summary[] = config('queue.default') === 'sync'

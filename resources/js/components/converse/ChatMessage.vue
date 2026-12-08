@@ -7,7 +7,7 @@ import {
     type ApprovalDecision,
     type ChatMessage,
 } from '@laravel/converse-vue';
-import { computed } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { Button, Card, Description } from '@statamic/cms/ui';
 import ApprovalCard from './ApprovalCard.vue';
 import MessagePart from './MessagePart.vue';
@@ -24,6 +24,25 @@ const props = defineProps<{
 defineEmits<{ approve: [id: string]; reject: [id: string]; retry: [] }>();
 
 const groups = computed(() => foldToolCalls(props.message.parts));
+
+// Converse only reports "An error occurred."; ask the add-on what actually went wrong.
+const diagnoseUrl = inject<string | null>('converseDiagnoseUrl', null);
+const explained = ref<string | null>(null);
+
+watch(
+    () => props.message.error,
+    async (error) => {
+        explained.value = null;
+        if (!error || !diagnoseUrl) return;
+        try {
+            const response = await fetch(diagnoseUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (response.ok) explained.value = (await response.json()).message ?? null;
+        } catch {
+            // Keep Converse's own message.
+        }
+    },
+    { immediate: true },
+);
 </script>
 
 <template>
@@ -101,7 +120,7 @@ const groups = computed(() => foldToolCalls(props.message.parts));
             class="flex items-center gap-3 text-xs text-gray-500 dark:text-gray-400"
         >
             <span v-if="message.error" class="text-red-600 dark:text-red-400">
-                {{ message.error }}
+                {{ explained ?? message.error }}
             </span>
             <span v-else-if="message.status === 'cancelled'">Stopped</span>
             <Button v-if="canRetry" variant="ghost" size="xs" icon="sync" text="Retry" @click="$emit('retry')" />
