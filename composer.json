@@ -19,6 +19,7 @@
         "php": "^8.4",
         "laravel/ai": "^1.5",
         "laravel/converse": "^1.1",
+        "laravel/framework": "^13.38",
         "statamic/cms": "^6.19"
     },
     "require-dev": {
@@ -50,7 +51,7 @@
     "extra": {
         "statamic": {
             "name": "Converse",
-            "description": "Laravel Converse for Statamic: CP chat, safe write tools, Slack and Telegram",
+            "description": "Laravel Converse for Statamic: a control panel AI chat, safe write tools with approvals, and Slack (Teams and Telegram untested so far)",
             "slug": "statamic-converse"
         },
         "laravel": {

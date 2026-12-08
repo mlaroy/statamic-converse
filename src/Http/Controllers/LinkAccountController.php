@@ -17,7 +17,8 @@ class LinkAccountController extends ConverseLinkAccountController
 {
     protected function account(Request $request): Model
     {
-        $user = $request->user() ?? abort(401);
+        // The CP guard, the same one AuthenticateForLinking checks with User::current().
+        $user = $request->user(config('statamic.users.guards.cp', 'web')) ?? abort(401);
 
         if ($user instanceof Model) {
             return $user;

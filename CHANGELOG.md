@@ -4,6 +4,8 @@
 
 - README: status and known limits, support channel, credits.
 - LICENSE: notice for the chat components adapted from Laravel Converse (MIT).
+- Account linking reads the signed-in user from the control panel's guard, so it also works when that isn't the app's default guard.
+- composer.json requires Laravel 13.38 directly; the package zip leaves out tests and build config.
 
 ## 0.1.0 (2026-12-08)
 
