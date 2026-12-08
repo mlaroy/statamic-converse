@@ -7,8 +7,12 @@ use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\GetEntry;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Laravel\Ai\Tools\Request;
+use Statamic\Auth\PermissionCache;
+use Statamic\Facades\Blink;
+use Statamic\Facades\Blueprint;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Search;
+use Statamic\Facades\User;
 
 /**
  * Reads only cover collections the user can view in the CP.
@@ -169,5 +173,38 @@ class ReadToolsTest extends TestCase
 
         $this->assertStringContainsString('matches 2 entries', $ambiguous['error']);
         $this->assertSame('articles-about', $withCollection['id']);
+    }
+
+    public function test_get_entry_leaves_out_fields_hidden_in_the_blueprint(): void
+    {
+        $blueprint = Blueprint::make('page')->setNamespace('collections.pages')->setContents(['tabs' => ['main' => ['sections' => [['fields' => [
+            ['handle' => 'title', 'field' => ['type' => 'text']],
+            ['handle' => 'content', 'field' => ['type' => 'textarea']],
+            ['handle' => 'internal_notes', 'field' => ['type' => 'textarea', 'visibility' => 'hidden']],
+        ]]]]]]);
+        Blueprint::partialMock()->shouldReceive('in')->with('collections/pages')->andReturn(collect(['page' => $blueprint]));
+        Blink::flush();
+
+        $this->entry('pages', 'secrets', data: ['content' => 'Public words.', 'internal_notes' => 'Do not share.', 'updated_by' => 'super']);
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new GetEntry)->handle(new Request(['entry' => 'secrets'])), true));
+
+        $this->assertSame('Public words.', $result['data']['content']);
+        $this->assertArrayNotHasKey('internal_notes', $result['data']);
+        $this->assertArrayNotHasKey('updated_by', $result['data']);
+        $this->assertArrayNotHasKey('updated_at', $result['data']);
+    }
+
+    public function test_messages_never_name_a_user_by_email(): void
+    {
+        $user = User::make()->id('no-name')->email('private@example.com');
+        app(PermissionCache::class)->put('no-name', collect(['access cp']));
+        User::partialMock()->shouldReceive('find')->with('no-name')->andReturn($user);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request([])), true));
+
+        $this->assertStringContainsString('user no-name', $result['error']);
+        $this->assertStringNotContainsString('private@example.com', $result['error']);
     }
 }

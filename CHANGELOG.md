@@ -30,3 +30,5 @@ First release, a proof of concept.
 - The connect page shows the chat account's platform, username and account id, and warns against links someone else sent.
 - **Linked accounts** in the CP (from the Assistant page): people see the chat accounts linked to them and can unlink any. Only their own.
 - Deleting a Statamic user removes their linked chat accounts and their `statamic_converse_accounts` row.
+- Tool messages name a user by name, or by id when they have none, never by email.
+- `get_entry` leaves out fields hidden in the blueprint, as well as `updated_by` and `updated_at`.

@@ -182,7 +182,7 @@ If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (imp
 | Tool | What it does |
 |---|---|
 | `search_entries` | Finds entries by title or slug, in collections the person can view |
-| `get_entry` | One entry's status, links, last change and field values |
+| `get_entry` | One entry's status, links, last change and field values (not fields hidden in the blueprint) |
 | `publish_entries` | Publishes entries, one approval for the batch, all or nothing |
 | `unpublish_entries` | Takes entries off the site; nothing is deleted |
 

@@ -153,9 +153,13 @@ trait ActsAsStatamicUser
         ];
     }
 
+    /**
+     * The user's name for messages the bot passes on. Never their email:
+     * these can end up in shared chats.
+     */
     protected function userName(StatamicUser $user): string
     {
-        return (string) ($user->name() ?: $user->email() ?: $user->id());
+        return (string) ($user->name() ?: 'user '.$user->id());
     }
 
     /**
