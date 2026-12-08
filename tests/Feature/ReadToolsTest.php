@@ -138,4 +138,21 @@ class ReadToolsTest extends TestCase
         $this->assertSame('titles and slugs', $result['searched_with']);
         $this->assertNotEmpty($result['entries']);
     }
+    public function test_the_include_drafts_filter_lets_editors_find_drafts(): void
+    {
+        config(['statamic.search.indexes.converse_drafts' => [
+            'driver' => 'local',
+            'searchables' => ['collection:pages'],
+            'fields' => ['title', 'content'],
+            'filter' => \Cascadia\StatamicConverse\Search\IncludeDrafts::class,
+        ]]);
+        Entry::find('pages-about-the-team')->set('content', 'Meet the crew who restore the boats.')->save();
+        Search::index('converse_drafts')->update();
+        config(['statamic-converse.search_index' => 'converse_drafts']);
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'crew', 'status' => 'draft'])), true));
+
+        $this->assertSame(['About The Team'], array_column($result['entries'], 'title'));
+    }
 }

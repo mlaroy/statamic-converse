@@ -52,6 +52,19 @@ All optional, in `.env` (or publish `config/statamic-converse.php`):
 | `STATAMIC_CONVERSE_NAV_ICON` | Its icon, any name from Statamic's icon set | `ai-chat-spark` |
 | `STATAMIC_CONVERSE_SEARCH_INDEX` | A Statamic search index `search_entries` uses for text searches, so it can match content as well as titles. Results stay limited to collections the person can view. | none (titles and slugs) |
 
+A dedicated index works best: your collections, with the fields that hold readable text. Statamic's indexes skip drafts unless you give them a filter; to let editors find drafts too, use the add-on's filter:
+
+```php
+'converse' => [
+    'driver' => 'local',
+    'searchables' => ['collection:*'],
+    'fields' => ['title', 'content'],
+    'filter' => \Cascadia\StatamicConverse\Search\IncludeDrafts::class,
+],
+```
+
+Then run `php please search:update converse` once. Statamic keeps it up to date as entries are saved.
+
 ## Registering a bot
 
 Publish the example agent and bot file to start from:
