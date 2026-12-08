@@ -158,4 +158,16 @@ class ReadToolsTest extends TestCase
 
         $this->assertSame(['About The Team'], array_column($result['entries'], 'title'));
     }
+
+    public function test_get_entry_asks_for_the_id_when_a_title_matches_several_entries(): void
+    {
+        $this->entry('articles', 'about');
+        $user = $this->staff('super', super: true);
+
+        $ambiguous = $this->as($user, fn () => json_decode((new GetEntry)->handle(new Request(['entry' => 'about'])), true));
+        $withCollection = $this->as($user, fn () => json_decode((new GetEntry)->handle(new Request(['entry' => 'about', 'collection' => 'articles'])), true));
+
+        $this->assertStringContainsString('matches 2 entries', $ambiguous['error']);
+        $this->assertSame('articles-about', $withCollection['id']);
+    }
 }

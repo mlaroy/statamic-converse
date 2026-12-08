@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Laravel\Ai\Tools\Request;
 use Statamic\Facades\Collection;
@@ -76,5 +77,26 @@ class MultisiteReadTest extends TestCase
         $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request([])), true));
 
         $this->assertEqualsCanonicalizing(['About', 'Secret French page'], array_column($result['entries'], 'title'));
+    }
+
+    public function test_approval_lines_name_the_collection_and_site(): void
+    {
+        $user = $this->staff('super', super: true);
+
+        $reason = $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['secret']]))->reason);
+
+        $this->assertStringContainsString('Secret French page [pages, fr]', $reason);
+    }
+
+    public function test_the_same_slug_on_two_sites_is_ambiguous(): void
+    {
+        Entry::make()->collection('pages')->locale('fr')->id('pages-about-fr')->slug('about')
+            ->data(['title' => 'À propos'])->save();
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new PublishEntries)->handle(new Request(['entries' => ['about']])), true));
+
+        $this->assertStringContainsString('About [pages, en] id pages-about', $result['error']);
+        $this->assertStringContainsString('À propos [pages, fr] id pages-about-fr', $result['error']);
     }
 }

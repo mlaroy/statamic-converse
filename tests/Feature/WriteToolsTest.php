@@ -49,8 +49,8 @@ class WriteToolsTest extends TestCase
             ->shouldRequestApproval(new Request(['entries' => ['about', 'contact', 'missing']]))->reason);
 
         $this->assertStringContainsString('Publish 3 entries', $reason);
-        $this->assertStringContainsString('About (draft → published)', $reason);
-        $this->assertStringContainsString('Contact (already published)', $reason);
+        $this->assertStringContainsString('About [pages] (draft → published)', $reason);
+        $this->assertStringContainsString('Contact [pages] (already published)', $reason);
         $this->assertStringContainsString('missing (not found; will be refused)', $reason);
     }
 
@@ -157,5 +157,25 @@ class WriteToolsTest extends TestCase
         $this->assertTrue(Entry::find('pages-about')->hasWorkingCopy());
         $this->assertSame('New', Entry::find('pages-about')->workingCopy()->attributes()['data']['title']);
         $this->assertStringContainsString('uses revisions', $publish['error']);
+    }
+
+    public function test_a_reference_that_matches_more_than_one_entry_is_refused(): void
+    {
+        $this->entry('pages', 'news', published: false);
+        $this->entry('articles', 'news', published: false);
+        $user = $this->staff('super', super: true);
+
+        $reason = $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['news']]))->reason);
+        $result = $this->as($user, fn () => json_decode((new PublishEntries)->handle(new Request(['entries' => ['news']])), true));
+        $byId = $this->as($user, fn () => json_decode((new PublishEntries)->handle(new Request(['entries' => ['articles-news']])), true));
+
+        $this->assertStringContainsString('news (matches more than one entry; will be refused)', $reason);
+        $this->assertStringContainsString('matches 2 entries', $result['error']);
+        $this->assertStringContainsString('News [pages] id pages-news', $result['error']);
+        $this->assertStringContainsString('News [articles] id articles-news', $result['error']);
+        $this->assertStringContainsString('Nothing was changed', $result['error']);
+        $this->assertFalse(Entry::find('pages-news')->published());
+        $this->assertSame('articles-news', $byId['published'][0]['id']);
+        $this->assertFalse(Entry::find('pages-news')->published());
     }
 }

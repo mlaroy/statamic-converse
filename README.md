@@ -175,7 +175,7 @@ This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicCo
 - **only runs when a person asked.** Write tools aren't offered on turns started by a schedule or `$thread->prompt()`, or in chat app channels (see `STATAMIC_CONVERSE_CHANNELS`). `WriteTool::shouldRegister()` decides; Converse and the registry both check it.
 - **respects revisions.** On collections with revisions, `refusal()` refuses by default. Set `'revisions' => 'working_copy'` in the config and `saveAs()` saves the change as a working copy for review instead. Publishing and unpublishing are always refused on those collections.
 
-If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (implement `Approvable` and `Tool` yourself). Read-only tools can use `ActsAsStatamicUser` for `actingUser()`, `viewableCollections()` and `findEntry()`, which only see collections the person can view (`view {collection} entries`).
+If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (implement `Approvable` and `Tool` yourself). Read-only tools can use `ActsAsStatamicUser` for `actingUser()`, `viewableCollections()` and `findEntry()`, which only see entries the person can view. `findEntry()` returns null when a slug or title matches more than one entry; `missingEntry()` says why, so the bot can ask again by id.
 
 ## The basic tools
 

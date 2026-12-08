@@ -41,7 +41,7 @@ class GetEntry implements Tool
         $entry = $this->findEntry($user, $reference, $request['collection'] ?? null);
 
         if (! $entry) {
-            return $this->error("No entry matches [{$reference}] in the collections {$this->userName($user)} can view.");
+            return $this->error($this->missingEntry($user, $reference, $request['collection'] ?? null));
         }
 
         $data = json_encode($entry->data()->except(['title', 'updated_by', 'updated_at'])->all(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

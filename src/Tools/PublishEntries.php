@@ -51,12 +51,14 @@ class PublishEntries extends WriteTool
             $entry = $this->findEntry($user, $reference);
 
             if (! $entry) {
-                return "• {$reference} (not found; will be refused)";
+                return $this->matchingEntries($user, $reference)->count() > 1
+                    ? "• {$reference} (matches more than one entry; will be refused)"
+                    : "• {$reference} (not found; will be refused)";
             }
 
             return $entry->published() === $this->publish
-                ? "• {$entry->get('title')} (already {$to})"
-                : "• {$entry->get('title')} ({$from} → {$to})";
+                ? "• {$this->label($entry)} (already {$to})"
+                : "• {$this->label($entry)} ({$from} → {$to})";
         });
 
         return $heading."\n".$lines->implode("\n");
@@ -86,7 +88,7 @@ class PublishEntries extends WriteTool
             $entry = $this->findEntry($user, $reference);
 
             if (! $entry) {
-                return $this->error("No entry matches [{$reference}]. Nothing was changed.");
+                return $this->error($this->missingEntry($user, $reference).' Nothing was changed.');
             }
 
             if ($refusal = $this->refusal($user, $entry, ['edit', 'publish'], allowWorkingCopy: false)) {

@@ -38,7 +38,7 @@ class {{ class }} extends WriteTool
         $entry = $this->findEntry($user, (string) $request['entry']);
 
         if (! $entry) {
-            return $this->error("No entry matches [{$request['entry']}].");
+            return $this->error($this->missingEntry($user, (string) $request['entry']));
         }
 
         if ($refusal = $this->refusal($user, $entry, ['edit'])) {
