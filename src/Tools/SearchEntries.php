@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tools;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Statamic\Contracts\Entries\Entry as EntryContract;
@@ -83,7 +84,7 @@ class SearchEntries implements Tool
      * (best match first), otherwise matches titles and slugs.
      *
      * @param  array<int, string>  $collections
-     * @return \Illuminate\Support\Collection<int, EntryContract>
+     * @return Collection<int, EntryContract>
      */
     protected function candidates(array $collections, string $query)
     {

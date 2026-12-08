@@ -4,14 +4,22 @@ namespace Cascadia\StatamicConverse;
 
 use Cascadia\StatamicConverse\Console\Install;
 use Cascadia\StatamicConverse\Console\MakeConverseTool;
+use Cascadia\StatamicConverse\Http\Controllers\LinkAccountController;
+use Cascadia\StatamicConverse\Http\Middleware\AuthenticateForLinking;
 use Cascadia\StatamicConverse\Search\IncludeDrafts;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Laravel\Ai\AiServiceProvider;
+use Laravel\Converse\Accounts\PendingLink;
 use Laravel\Converse\ConverseServiceProvider;
+use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Http\Controllers\Accounts\LinkAccountController as ConverseLinkAccountController;
 use ReflectionClass;
 use Statamic\Facades\CP\Nav;
 use Statamic\Facades\Permission;
+use Statamic\Facades\User;
 use Statamic\Providers\AddonServiceProvider;
 
 class ServiceProvider extends AddonServiceProvider
@@ -35,11 +43,16 @@ class ServiceProvider extends AddonServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/statamic-converse.php', 'statamic-converse');
 
         $this->app->bind(ActingUser::class);
+
+        // Converse's link page links the signed-in user as an Eloquent model;
+        // this version links flat-file Statamic users too (StatamicAccount).
+        $this->app->bind(ConverseLinkAccountController::class, LinkAccountController::class);
         $this->app->singleton(ToolRegistry::class);
 
         // Before any provider boots, so Converse registers the CP connection's routes.
         $this->app->booting(fn () => $this->registerCpConnection());
         $this->app->booting(fn () => $this->registerSearchIndex());
+        $this->app->booting(fn () => $this->configureAccountLinking());
     }
 
     public function bootAddon(): void
@@ -48,6 +61,44 @@ class ServiceProvider extends AddonServiceProvider
         $this->registerNav();
         $this->registerMigrations();
         $this->registerPublishables();
+        $this->registerLinkAccountView();
+    }
+
+    /**
+     * Converse's account link pages default to ['web', 'auth'] and redirect
+     * to "/" afterwards. A Statamic site usually has no front-end login route,
+     * so unless the site changed them, guests go to the CP login and come
+     * back, and a linked account lands in the CP.
+     */
+    protected function configureAccountLinking(): void
+    {
+        if (config('converse.accounts.middleware', ['web', 'auth']) === ['web', 'auth']) {
+            config(['converse.accounts.middleware' => ['web', AuthenticateForLinking::class]]);
+        }
+
+        if (config('converse.accounts.redirect', '/') === '/') {
+            config(['converse.accounts.redirect' => '/'.trim(config('statamic.cp.route', 'cp'), '/')]);
+        }
+    }
+
+    /**
+     * Converse needs an app to register its "connect your account" page. A
+     * site can replace this with Converse::linkAccountView() in its own provider.
+     */
+    protected function registerLinkAccountView(): void
+    {
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'statamic-converse');
+
+        Converse::linkAccountView(function (PendingLink $link, Request $request) {
+            $chatUser = $link->user();
+
+            return view('statamic-converse::link-account', [
+                'platform' => Str::headline($link->connection()),
+                'chatName' => $chatUser->name() ?: $chatUser->username(),
+                'userName' => User::current()?->name() ?: User::current()?->email(),
+                'action' => route('converse.accounts.link.store', ['token' => $link->token()]),
+            ]);
+        });
     }
 
     /**

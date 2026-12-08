@@ -135,11 +135,7 @@ class ActingUser
 
     protected function unlinkedReason(string $connection): string
     {
-        if (config('statamic.users.repository') === 'file') {
-            return "This site keeps its Statamic users in files, so {$connection} accounts can't be linked to them. Make this change in the control panel.";
-        }
-
-        return "Your {$connection} account isn't linked to a Statamic user yet, so I can't act for you here. Link it first, or make this change in the control panel.";
+        return "Your {$connection} account isn't connected to a Statamic user yet, so I can't act for you here. Send me a direct message to get a link that connects it, or make this change in the control panel.";
     }
 
     protected function driver(Thread $thread): ?string

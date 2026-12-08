@@ -13,6 +13,7 @@ First release, a proof of concept.
 - `php please statamic-converse:install`: an interactive setup for the provider and key, bot, menu item, search index and migrations.
 - The add-on can define its own search index (`STATAMIC_CONVERSE_CREATE_INDEX` and friends).
 - `STATAMIC_CONVERSE_SEARCH_INDEX`: an optional Statamic search index that `search_entries` uses for text searches, so it can match content as well as titles.
+- Connect Slack, Telegram and other chat accounts to flat-file or database Statamic users: a connect page (CP login if needed), and a `StatamicAccount` link record for flat-file users.
 - Acting user per connection: the signed-in user on web and terminal connections, linked accounts on Slack, Telegram and the rest.
 - Tools: `search_entries`, `get_entry`, `publish_entries`, `unpublish_entries`.
 - Tool registry that other packages can add tools to.

@@ -103,6 +103,7 @@ class ControlPanelTest extends TestCase
 
         TestAgent::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, 'Anything to publish?'));
     }
+
     public function test_the_nav_label_is_configurable(): void
     {
         config(['statamic-converse.nav_label' => 'Site helper']);

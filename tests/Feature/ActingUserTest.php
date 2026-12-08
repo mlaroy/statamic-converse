@@ -94,15 +94,13 @@ class ActingUserTest extends TestCase
             $this->fail('An unlinked chat account was allowed to act.');
         } catch (CannotActException $e) {
             $this->assertStringContainsString($connection, $e->getMessage());
-            $this->assertStringContainsString('users in files', $e->getMessage());
+            $this->assertStringContainsString("isn't connected to a Statamic user", $e->getMessage());
         }
     }
 
-    public function test_with_database_users_the_refusal_says_to_link_the_account(): void
+    public function test_the_refusal_says_how_to_connect_the_account(): void
     {
-        config(['statamic.users.repository' => 'eloquent']);
-
-        $this->expectExceptionMessage("isn't linked to a Statamic user yet");
+        $this->expectExceptionMessage('Send me a direct message to get a link');
 
         $this->inThread('slack', 'U999', fn () => app(ActingUser::class)->resolve());
     }

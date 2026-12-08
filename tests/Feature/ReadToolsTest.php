@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Search\IncludeDrafts;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\GetEntry;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
@@ -82,6 +83,7 @@ class ReadToolsTest extends TestCase
         $this->assertStringContainsString('use converse assistant', $noPermission['error']);
         $this->assertArrayHasKey('error', $noThread);
     }
+
     private function withSearchIndex(): void
     {
         config(['statamic.search.indexes.converse_test' => [
@@ -138,13 +140,14 @@ class ReadToolsTest extends TestCase
         $this->assertSame('titles and slugs', $result['searched_with']);
         $this->assertNotEmpty($result['entries']);
     }
+
     public function test_the_include_drafts_filter_lets_editors_find_drafts(): void
     {
         config(['statamic.search.indexes.converse_drafts' => [
             'driver' => 'local',
             'searchables' => ['collection:pages'],
             'fields' => ['title', 'content'],
-            'filter' => \Cascadia\StatamicConverse\Search\IncludeDrafts::class,
+            'filter' => IncludeDrafts::class,
         ]]);
         Entry::find('pages-about-the-team')->set('content', 'Meet the crew who restore the boats.')->save();
         Search::index('converse_drafts')->update();

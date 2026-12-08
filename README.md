@@ -208,9 +208,23 @@ Tool packs should build their write tools on `WriteTool` (or the `WritesAsStatam
 
 Set up the platform with Converse first (`php artisan converse:setup slack`), add its connection to your bot, and you're chatting.
 
-A Slack or Telegram user isn't a Statamic user, so the add-on resolves them through Converse's [linked accounts](https://github.com/laravel/converse): the chat user links their account once, and `AccountLinker::account()` returns the application user they linked to. The add-on turns that into a Statamic user and checks their permissions like anywhere else. Unlinked chat users are refused, and the bot says why. Use Converse's `RequireLinkedAccount` middleware if you want to ask them to link before anything else.
+A Slack or Telegram user isn't a Statamic user, so the add-on resolves them through Converse's [linked accounts](https://github.com/laravel/converse). Each person connects their chat account once; after that, the bot acts as their Statamic user, with their permissions, like anywhere else. Unconnected chat users are refused, and the bot says why.
 
-**Linked accounts need database users.** Converse links chat accounts to Eloquent models, so they work with Statamic's [database (Eloquent) users](https://statamic.dev/tips/storing-users-in-a-database). With the default flat-file users, nobody can link, so tools refuse everything outside the control panel and the terminal. The control panel chat works either way. If your linked model isn't Statamic's own user model, give it a `toStatamicUser()` method.
+To ask people to connect before anything else, add Converse's `RequireLinkedAccount` middleware to your bot. It skips the control panel chat and the terminal, where the user is already known:
+
+```php
+use Laravel\Converse\Accounts\RequireLinkedAccount;
+
+Converse::agent('assistant', SiteAssistant::class)
+    ->connections(['cp', 'slack'])
+    ->middleware(RequireLinkedAccount::class);
+```
+
+An unconnected Slack user then gets a **Connect account** button. It opens a page on your site. If they aren't signed in, it sends them to the control panel login first and back afterwards. They confirm, and they're connected.
+
+This works with Statamic's default flat-file users and with [database users](https://statamic.dev/tips/storing-users-in-a-database). Converse can only link to an Eloquent model, so for a flat-file user the add-on links a small `StatamicAccount` record holding their user id (table `statamic_converse_accounts`). Database users link their real model. If you link some other model, give it a `toStatamicUser()` method.
+
+The add-on registers the connect page for you. To use your own, call `Converse::linkAccountView()` in your app's service provider.
 
 ## Permission
 
