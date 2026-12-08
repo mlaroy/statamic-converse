@@ -24,7 +24,7 @@ class SiteAssistant implements Agent, Conversational, HasTools
     use Promptable, RemembersConversations;
 
     /**
-     * STATAMIC_CONVERSE_PROVIDER, or the first provider with an API key set.
+     * STATAMIC_CONVERSE_PROVIDER, or laravel/ai's default (openai) when empty.
      */
     public function provider(): ?string
     {

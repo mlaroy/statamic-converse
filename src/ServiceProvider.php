@@ -84,7 +84,7 @@ class ServiceProvider extends AddonServiceProvider
         Nav::extend(function ($nav) {
             $nav->tools(__(config('statamic-converse.nav_label', 'Assistant')))
                 ->route('converse.assistant')
-                ->icon('ai-chat-spark')
+                ->icon(config('statamic-converse.nav_icon') ?: 'ai-chat-spark')
                 ->can(Permissions::USE_ASSISTANT);
         });
     }

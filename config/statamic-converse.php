@@ -26,9 +26,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | The laravel/ai provider the example agent uses (anthropic, openai,
-    | gemini, ...). Leave it empty to use the first provider that has an API
-    | key set in config/ai.php (Anthropic first). laravel/ai's own default is
-    | "openai", so without this a site with only an Anthropic key would fail.
+    | gemini, ...). Leave it empty to use laravel/ai's own default, which is
+    | "openai". Set it when you use another provider, e.g. anthropic.
     |
     */
 
@@ -54,9 +53,29 @@ return [
     |--------------------------------------------------------------------------
     | Navigation
     |--------------------------------------------------------------------------
+    |
+    | The label and icon of the control panel item under Tools. The icon is
+    | any name from Statamic's icon set.
+    |
     */
 
-    'nav_label' => 'Assistant',
+    'nav_label' => env('STATAMIC_CONVERSE_NAV_LABEL', 'Assistant'),
+
+    'nav_icon' => env('STATAMIC_CONVERSE_NAV_ICON', 'ai-chat-spark'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Search index
+    |--------------------------------------------------------------------------
+    |
+    | Optional. A Statamic search index (config/statamic/search.php) that
+    | search_entries uses for text searches, so it can match page content and
+    | not only titles. Leave it empty to match titles and slugs. Results are
+    | still limited to collections the person can view.
+    |
+    */
+
+    'search_index' => env('STATAMIC_CONVERSE_SEARCH_INDEX'),
 
     /*
     |--------------------------------------------------------------------------

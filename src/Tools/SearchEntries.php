@@ -9,10 +9,12 @@ use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
 use Statamic\Contracts\Entries\Entry as EntryContract;
 use Statamic\Facades\Entry;
+use Statamic\Facades\Search;
 use Stringable;
 
 /**
- * Finds entries by title or slug, only in collections the user can view.
+ * Finds entries by title or slug (or through a configured search index),
+ * only in collections the user can view.
  */
 class SearchEntries implements Tool
 {
@@ -27,7 +29,7 @@ class SearchEntries implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Search the site\'s entries by title or slug. Only covers collections the person can view in the control panel. Leave the query empty to list the newest entries.';
+        return 'Search the site\'s entries by title or slug (or their content, when a search index is set up). Only covers collections the person can view in the control panel. Leave the query empty to list the newest entries.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -57,25 +59,58 @@ class SearchEntries implements Tool
         $status = (string) ($request['status'] ?? 'any');
         $limit = max(1, min(self::MAX_RESULTS, (int) ($request['limit'] ?? 10)));
 
-        $entries = Entry::query()
-            ->whereIn('collection', $collections->values()->all())
-            ->get()
-            ->filter(fn (EntryContract $entry): bool => $query === ''
-                || str_contains(mb_strtolower((string) $entry->get('title')), $query)
-                || str_contains((string) $entry->slug(), $query))
+        $entries = $this->candidates($collections->values()->all(), $query)
             ->filter(fn (EntryContract $entry): bool => match ($status) {
                 'published' => $entry->published(),
                 'draft' => ! $entry->published(),
                 default => true,
             })
-            ->sortByDesc(fn (EntryContract $entry) => $entry->lastModified()?->timestamp ?? 0)
+            ->when($this->usesIndex($query) === false, fn ($entries) => $entries
+                ->sortByDesc(fn (EntryContract $entry) => $entry->lastModified()?->timestamp ?? 0))
             ->values();
 
         return json_encode([
             'total' => $entries->count(),
             'entries' => $entries->take($limit)->map(fn (EntryContract $entry) => $this->summarize($entry))->all(),
             'collections_searched' => $collections->values()->all(),
+            'searched_with' => $this->usesIndex($query) ? 'search index: '.config('statamic-converse.search_index') : 'titles and slugs',
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Entries matching the query in the given collections. Uses the search
+     * index from config('statamic-converse.search_index') for text queries
+     * (best match first), otherwise matches titles and slugs.
+     *
+     * @param  array<int, string>  $collections
+     * @return \Illuminate\Support\Collection<int, EntryContract>
+     */
+    protected function candidates(array $collections, string $query)
+    {
+        if ($this->usesIndex($query)) {
+            return Search::index(config('statamic-converse.search_index'))
+                ->ensureExists()
+                ->search($query)
+                ->get()
+                ->map(fn ($result) => $result->getSearchable())
+                ->filter(fn ($item): bool => $item instanceof EntryContract
+                    && in_array($item->collectionHandle(), $collections, true))
+                ->values();
+        }
+
+        return Entry::query()
+            ->whereIn('collection', $collections)
+            ->get()
+            ->filter(fn (EntryContract $entry): bool => $query === ''
+                || str_contains(mb_strtolower((string) $entry->get('title')), $query)
+                || str_contains((string) $entry->slug(), $query));
+    }
+
+    protected function usesIndex(string $query): bool
+    {
+        $index = config('statamic-converse.search_index');
+
+        return $query !== '' && filled($index) && Search::indexes()->has($index);
     }
 
     public function schema(JsonSchema $schema): array

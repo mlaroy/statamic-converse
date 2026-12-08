@@ -6,6 +6,8 @@ use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\GetEntry;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Laravel\Ai\Tools\Request;
+use Statamic\Facades\Entry;
+use Statamic\Facades\Search;
 
 /**
  * Reads only cover collections the user can view in the CP.
@@ -79,5 +81,61 @@ class ReadToolsTest extends TestCase
 
         $this->assertStringContainsString('use converse assistant', $noPermission['error']);
         $this->assertArrayHasKey('error', $noThread);
+    }
+    private function withSearchIndex(): void
+    {
+        config(['statamic.search.indexes.converse_test' => [
+            'driver' => 'local',
+            'searchables' => ['collection:pages', 'collection:articles'],
+            'fields' => ['title', 'content'],
+        ]]);
+        Entry::find('pages-about')->set('content', 'We restore wooden boats.')->save();
+        Entry::find('articles-about-our-pricing')->set('content', 'Boats are priced by length.')->save();
+        Search::index('converse_test')->update();
+        config(['statamic-converse.search_index' => 'converse_test']);
+    }
+
+    public function test_search_uses_the_configured_index_for_content(): void
+    {
+        $this->withSearchIndex();
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'boats'])), true));
+
+        $this->assertEqualsCanonicalizing(['About', 'About Our Pricing'], array_column($result['entries'], 'title'));
+        $this->assertSame('search index: converse_test', $result['searched_with']);
+    }
+
+    public function test_index_results_still_respect_viewable_collections(): void
+    {
+        $this->withSearchIndex();
+        $user = $this->staff('pages-editor', ['access cp', 'use converse assistant', 'view pages entries']);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'boats'])), true));
+
+        $this->assertSame(['About'], array_column($result['entries'], 'title'));
+    }
+
+    public function test_without_an_index_it_matches_titles_and_slugs_only(): void
+    {
+        config(['statamic-converse.search_index' => null]);
+        Entry::find('pages-about')->set('content', 'We restore wooden boats.')->save();
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'boats'])), true));
+
+        $this->assertSame([], $result['entries']);
+        $this->assertSame('titles and slugs', $result['searched_with']);
+    }
+
+    public function test_an_unknown_index_falls_back_to_titles(): void
+    {
+        config(['statamic-converse.search_index' => 'does_not_exist']);
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'about'])), true));
+
+        $this->assertSame('titles and slugs', $result['searched_with']);
+        $this->assertNotEmpty($result['entries']);
     }
 }

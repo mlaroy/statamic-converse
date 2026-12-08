@@ -3,28 +3,15 @@
 namespace Cascadia\StatamicConverse\Support;
 
 /**
- * Which AI provider the bot uses. laravel/ai's own default is "openai" and
- * can't be set from .env, so a site with only an Anthropic key would fail.
- * Uses config('statamic-converse.provider') when set, otherwise the first of
- * these providers with an API key in config/ai.php, otherwise laravel/ai's default.
+ * Which AI provider the bot uses: STATAMIC_CONVERSE_PROVIDER when set,
+ * otherwise null, which leaves laravel/ai's own default (openai).
  */
 class AiProvider
 {
-    /** Checked in this order when no provider is configured. */
-    public const AUTO_DETECT = ['anthropic', 'openai', 'gemini', 'xai', 'mistral', 'deepseek', 'groq'];
-
     public static function resolve(): ?string
     {
-        if ($configured = config('statamic-converse.provider')) {
-            return $configured;
-        }
+        $configured = trim((string) config('statamic-converse.provider'));
 
-        foreach (self::AUTO_DETECT as $provider) {
-            if (filled(config("ai.providers.{$provider}.key"))) {
-                return $provider;
-            }
-        }
-
-        return null;
+        return $configured !== '' ? $configured : null;
     }
 }
