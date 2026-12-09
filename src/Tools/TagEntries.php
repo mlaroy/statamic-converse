@@ -97,40 +97,23 @@ class TagEntries extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
-        $references = $this->references($request);
-
-        if ($references === []) {
-            return $this->error('Name at least one entry.');
-        }
-
-        if (count($references) > SummaryCards::maxBatch()) {
-            return $this->error('At most '.SummaryCards::maxBatch().' entries at a time.');
-        }
-
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {
             return $this->error($e->getMessage().' Nothing was changed.');
         }
 
-        $setup = $this->setup($user, $request);
+        $plan = $this->plan($user, $request);
 
-        if (is_string($setup)) {
-            return $this->error($setup.' Nothing was changed.');
+        if ($problem = $this->approvedPlanProblem($request, $plan)) {
+            return $this->error($problem);
         }
 
-        $add = $this->adding($request);
-        $items = [];
-
-        foreach ($references as $reference) {
-            $item = $this->check($user, $reference, $setup['taxonomy'], $setup['terms'], $add);
-
-            if (is_string($item)) {
-                return $this->error("[{$reference}]: {$item}. Nothing was changed.");
-            }
-
-            $items[$item['entry']->id()] = $item;
+        if (is_string($plan)) {
+            return $this->error($plan.' Nothing was changed.');
         }
+
+        [$setup, $items, $add] = [$plan['setup'], $plan['items'], $this->adding($request)];
 
         $changed = [];
         $unchanged = [];
@@ -152,6 +135,48 @@ class TagEntries extends WriteTool
             'terms' => collect($setup['terms'])->map(fn (TermContract $term) => (string) $term->title())->all(),
             'by' => $this->userName($user),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Every entry's change, or why the batch can't run (all or nothing).
+     *
+     * @return array{setup: array<string, mixed>, items: array<string, array<string, mixed>>}|string
+     */
+    protected function plan(StatamicUser $user, Request $request): array|string
+    {
+        $references = $this->references($request);
+
+        if ($references === []) {
+            return 'Name at least one entry.';
+        }
+
+        if (count($references) > SummaryCards::maxBatch()) {
+            return 'At most '.SummaryCards::maxBatch().' entries at a time.';
+        }
+
+        $setup = $this->setup($user, $request);
+
+        if (is_string($setup)) {
+            return $setup;
+        }
+
+        $items = [];
+
+        foreach ($references as $reference) {
+            $item = $this->check($user, $reference, $setup['taxonomy'], $setup['terms'], $this->adding($request));
+
+            if (is_string($item)) {
+                return "[{$reference}]: {$item}.";
+            }
+
+            $items[$item['entry']->id()] = $item;
+        }
+
+        if (collect($items)->every(fn ($item) => $item['new'] === $item['old'])) {
+            return 'Every entry already '.($this->adding($request) ? 'has' : 'lacks').' those terms, so there\'s nothing to change.';
+        }
+
+        return ['setup' => $setup, 'items' => $items];
     }
 
     /**

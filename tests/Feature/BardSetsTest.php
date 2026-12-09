@@ -99,7 +99,7 @@ class BardSetsTest extends TestCase
         $reason = $this->sets([$operation], true);
         $this->sets([$operation]);
 
-        $this->assertStringContainsString('• Story: Add Callout set after paragraph 2: Text: Price reduced; Style: Warning; More: 1 block: "Call today."', $reason);
+        $this->assertStringContainsString('• Story: Add Callout set after paragraph 2 ("Middle."): Text: Price reduced; Style: Warning; More: 1 block: "Call today."', $reason);
         $story = $this->story();
         $this->assertSame(['paragraph', 'set', 'paragraph', 'callout', 'set', 'paragraph'], array_map(fn ($node) => $node['type'] === 'set' && $node['attrs']['values']['type'] === 'callout' && $node['attrs']['values']['text'] === 'Price reduced' ? 'callout' : $node['type'], $story));
         $this->assertStringStartsWith('set-', $story[3]['attrs']['id']);

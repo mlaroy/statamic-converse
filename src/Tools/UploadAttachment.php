@@ -126,6 +126,23 @@ class UploadAttachment extends WriteTool
 
         $plan = $this->plan($user, $request);
 
+        // The temporary copy goes on every path, even when saving fails.
+        try {
+            return $this->run($user, $request, $plan);
+        } finally {
+            $this->forgetPlan($plan);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>|string  $plan
+     */
+    protected function run(StatamicUser $user, Request $request, array|string $plan): Stringable|string
+    {
+        if ($problem = $this->approvedPlanProblem($request, $plan)) {
+            return $this->error($problem);
+        }
+
         if (is_string($plan)) {
             return $this->error($plan.' Nothing was uploaded.');
         }
@@ -139,8 +156,6 @@ class UploadAttachment extends WriteTool
             'replace' => $plan['existing']->reupload(new UploadedReplacementFile($plan['file'])),
             default => $container->makeAsset($plan['path'])->upload($plan['file']),
         };
-
-        $this->cleanUp($plan);
 
         if (! $asset instanceof AssetContract) {
             return $this->error('Statamic didn\'t accept the upload. Nothing was uploaded.');
@@ -338,12 +353,9 @@ class UploadAttachment extends WriteTool
         }
 
         $alt = filled($request['alt'] ?? null) ? trim((string) $request['alt']) : null;
-
-        if ($alt !== null && ! $container->blueprint()?->hasField('alt')) {
-            return "{$container->title()} assets have no alt text field.";
-        }
-
-        $placement = $this->placement($entry, $field, $path);
+        $placement = $alt !== null && ! $container->blueprint()?->hasField('alt')
+            ? "{$container->title()} assets have no alt text field."
+            : $this->placement($entry, $field, $path);
 
         if (is_string($placement)) {
             @unlink($temporary);
@@ -445,6 +457,13 @@ class UploadAttachment extends WriteTool
         }
 
         return ['value' => $new, 'stored' => $new, 'replaces' => []];
+    }
+
+    protected function forgetPlan(mixed $plan): void
+    {
+        if (is_array($plan)) {
+            $this->cleanUp($plan);
+        }
     }
 
     /**

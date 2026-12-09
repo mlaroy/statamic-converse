@@ -99,7 +99,10 @@ trait EditsBardSets
                 return $where;
             }
 
-            $set = ['type' => 'set', 'attrs' => ['id' => 'set-'.Str::lower(Str::random(8)), 'values' => ['type' => $type, ...$values['values']]]];
+            // The same id every time this plan is worked out, so the card's
+            // plan and the one that runs match (and new for this content).
+            $id = 'set-'.substr(sha1((string) json_encode([$field->handle(), $operation, $nodes])), 0, 8);
+            $set = ['type' => 'set', 'attrs' => ['id' => $id, 'values' => ['type' => $type, ...$values['values']]]];
             array_splice($nodes, $index, 0, [$set]);
 
             return [$nodes, "Add {$names[$type]} set {$where}".($values['shown'] ? ': '.$values['shown'] : '')];
@@ -276,7 +279,13 @@ trait EditsBardSets
             return [null, "there's no {$anchor} to put it {$side}."];
         }
 
-        return [$side === 'before' ? $index : $index + 1, "{$side} {$anchor}"];
+        // Say exactly what the anchor is, so the card matches what runs.
+        $node = $nodes[$index];
+        $what = ($node['type'] ?? null) === 'set'
+            ? 'set (id '.($node['attrs']['id'] ?? '?').')'
+            : "{$anchor} (\"".Str::limit(BardContent::readable([$node]), 40, '…').'")';
+
+        return [$side === 'before' ? $index : $index + 1, "{$side} {$what}"];
     }
 
     /**

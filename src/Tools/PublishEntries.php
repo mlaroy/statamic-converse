@@ -9,6 +9,8 @@ use Cascadia\StatamicConverse\Support\CannotActException;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Tools\Request;
+use Statamic\Contracts\Auth\User as StatamicUser;
+use Statamic\Contracts\Entries\Entry;
 use Stringable;
 
 /**
@@ -73,6 +75,47 @@ class PublishEntries extends WriteTool
         ]);
     }
 
+    /**
+     * The entries to change, or why the batch can't run. All or nothing:
+     * one entry that can't be found or changed refuses the whole batch.
+     *
+     * @return array{entries: array<string, Entry>}|string
+     */
+    protected function plan(StatamicUser $user, Request $request): array|string
+    {
+        $references = $this->references($request);
+
+        if ($references === []) {
+            return 'Name at least one entry.';
+        }
+
+        if (count($references) > SummaryCards::maxBatch()) {
+            return 'At most '.SummaryCards::maxBatch().' entries at a time.';
+        }
+
+        $entries = [];
+
+        foreach ($references as $reference) {
+            $entry = $this->findEntry($user, $reference);
+
+            if (! $entry) {
+                return $this->missingEntry($user, $reference);
+            }
+
+            if ($refusal = $this->refusal($user, $entry, ['edit', 'publish'], allowWorkingCopy: false)) {
+                return $refusal;
+            }
+
+            $entries[$entry->id()] = $entry;
+        }
+
+        if (collect($entries)->every(fn ($entry) => $entry->published() === $this->publish)) {
+            return 'Every entry is already '.($this->publish ? 'published' : 'a draft').', so there\'s nothing to change.';
+        }
+
+        return ['entries' => $entries];
+    }
+
     public function plannedChanges(Request $request): array
     {
         $user = Container::getInstance()->make(ActingUser::class)->find();
@@ -92,37 +135,23 @@ class PublishEntries extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
-        $references = $this->references($request);
-
-        if ($references === []) {
-            return $this->error('Name at least one entry.');
-        }
-
-        if (count($references) > SummaryCards::maxBatch()) {
-            return $this->error('At most '.SummaryCards::maxBatch().' entries at a time.');
-        }
-
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {
             return $this->error($e->getMessage().' Nothing was changed.');
         }
 
-        $entries = [];
+        $plan = $this->plan($user, $request);
 
-        foreach ($references as $reference) {
-            $entry = $this->findEntry($user, $reference);
-
-            if (! $entry) {
-                return $this->error($this->missingEntry($user, $reference).' Nothing was changed.');
-            }
-
-            if ($refusal = $this->refusal($user, $entry, ['edit', 'publish'], allowWorkingCopy: false)) {
-                return $this->error($refusal.' Nothing was changed.');
-            }
-
-            $entries[$entry->id()] = $entry;
+        if ($problem = $this->approvedPlanProblem($request, $plan)) {
+            return $this->error($problem);
         }
+
+        if (is_string($plan)) {
+            return $this->error($plan.' Nothing was changed.');
+        }
+
+        $entries = $plan['entries'];
 
         $changed = [];
         $unchanged = [];

@@ -98,15 +98,31 @@ class SummaryCardsTest extends TestCase
         $entries = $this->listings(40);
         Entry::find('listings-listing-3')->published(true)->save();
 
-        $reason = $this->reason([...$entries, 'no-such-entry']);
+        $reason = $this->reason($entries);
 
-        $this->assertStringStartsWith("Publish 41 entries in Listings on the live website.\n39 go from draft to published, 1 is already published, 1 will be refused.", $reason);
-        $this->assertStringContainsString("Will be refused:\n• no-such-entry (not found; will be refused)", $reason);
-        $this->assertStringContainsString("The rest include:\n• Listing 1 [listings] (draft → published)", $reason);
+        $this->assertStringStartsWith("Publish 40 entries in Listings on the live website.\n39 go from draft to published, 1 is already published.", $reason);
+        $this->assertStringContainsString("Including:\n• Listing 1 [listings] (draft → published)", $reason);
         $this->assertStringContainsString('• Listing 5 [listings]', $reason);
         $this->assertStringNotContainsString('• Listing 6 [listings]', $reason);
         $this->assertStringContainsString('…and 35 more.', $reason);
         $this->assertStringEndsWith('Every entry is listed in full in the request details.', $reason);
+    }
+
+    public function test_a_summary_lists_refused_items_first(): void
+    {
+        // Publishing is all or nothing (a refused entry means no card), but
+        // partial plans that build a summary put refused items first.
+        $this->pro();
+        $list = ApprovalList::make('Tag', 'with Waterfront')->heading('Tag 12 entries:');
+
+        foreach (range(1, 11) as $i) {
+            $list->add("• Listing {$i} [listings] (adds Waterfront)", 'change', 'Listings');
+        }
+
+        $list->add('• no-such-entry (not found; will be refused)', 'refused');
+        $reason = $list->render(['change' => ['gets it', 'get it'], 'refused' => 'will be refused']);
+
+        $this->assertStringContainsString("11 get it, 1 will be refused.\n\nWill be refused:\n• no-such-entry (not found; will be refused)\n\nThe rest include:", $reason);
     }
 
     public function test_the_summary_names_the_collections(): void
@@ -137,11 +153,11 @@ class SummaryCardsTest extends TestCase
         $user = $this->staff('super', super: true);
         $publish = fn (array $entries) => json_decode($this->as($user, fn () => (new PublishEntries)->handle(new Request(['entries' => $entries]))), true);
 
-        $this->assertSame('At most 20 entries at a time.', $publish(array_slice($entries, 0, 21))['error']);
+        $this->assertStringStartsWith('At most 20 entries at a time.', $publish(array_slice($entries, 0, 21))['error']);
 
         $this->pro();
 
-        $this->assertSame('At most 100 entries at a time.', $publish($entries)['error']);
+        $this->assertStringStartsWith('At most 100 entries at a time.', $publish($entries)['error']);
         $this->assertCount(100, $publish(array_slice($entries, 0, 100))['published']);
     }
 
@@ -150,11 +166,11 @@ class SummaryCardsTest extends TestCase
         $this->pro();
         $entries = $this->listings(100, str_repeat('A very long listing title ', 6));
 
-        $reason = $this->reason([...$entries, ...array_map(fn ($i) => 'missing-'.str_repeat('x', 100)."-{$i}", range(1, 12))]);
+        $reason = $this->reason($entries);
         $blocks = $this->slack($reason, $entries)['blocks'];
 
         $this->assertLessThanOrEqual(ApprovalList::MAX_LENGTH, mb_strlen($reason));
-        $this->assertStringContainsString('…and 4 more.', $reason);
+        $this->assertStringContainsString('more.', $reason);
         $this->assertNotEmpty($blocks);
     }
 

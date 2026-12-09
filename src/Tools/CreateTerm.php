@@ -75,6 +75,12 @@ class CreateTerm extends WriteTool
 
         $plan = $this->plan($user, $request);
 
+        if ($problem = $this->approvedPlanProblem($request, $plan)) {
+            $this->forgetPlan($plan);
+
+            return $this->error($problem);
+        }
+
         if (is_string($plan)) {
             return $this->error($plan.' Nothing was created.');
         }

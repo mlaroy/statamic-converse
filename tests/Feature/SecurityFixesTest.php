@@ -9,6 +9,7 @@ use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\TagEntries;
+use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
@@ -131,12 +132,151 @@ class SecurityFixesTest extends TestCase
 
     // The publish card (from the live harness)
 
-    public function test_the_publish_card_marks_entries_the_person_cant_publish(): void
+    public function test_publishing_without_permission_gets_no_card_and_says_why(): void
     {
         $this->listing('harbour-view', published: false);
 
-        $reason = $this->as($this->lister(), fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['harbour-view']]))->reason);
+        // All or nothing, so no card at all: the model is told why.
+        $approval = $this->as($this->lister(), fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['harbour-view']])));
+        $result = $this->tool(PublishEntries::class, ['entries' => ['harbour-view']]);
 
-        $this->assertStringContainsString("Harbour View [listings] (will be refused: lister doesn't have permission to publish", $reason);
+        $this->assertNull($approval);
+        $this->assertStringContainsString("lister doesn't have permission to publish", $result['error']);
+    }
+
+    // M2: what runs is what was approved
+
+    public function test_a_change_made_after_the_card_is_refused_at_run_time(): void
+    {
+        $this->listing('harbour-view');
+        $request = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]], 'call-m2');
+        $user = $this->lister();
+
+        $this->assertNotNull($this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($request)));
+
+        // Someone else edits the entry before the person approves.
+        Entry::find('listings-harbour-view')->set('price', 450000)->save();
+
+        $result = json_decode($this->as($user, fn () => (new UpdateEntry)->handle($request)), true);
+
+        $this->assertStringContainsString('This changed since you approved it', $result['error']);
+        $this->assertSame(450000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_an_unchanged_plan_runs(): void
+    {
+        $this->listing('harbour-view');
+        $request = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]], 'call-same');
+        $user = $this->lister();
+
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($request));
+        $this->as($user, fn () => (new UpdateEntry)->handle($request));
+
+        $this->assertSame(525000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_a_change_refused_without_a_card_never_writes_later(): void
+    {
+        $request = new Request(['entries' => ['harbour-view']], 'call-refused');
+        $user = $this->staff('super', super: true);
+
+        // Nothing to publish yet, so no card...
+        $this->assertNull($this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request)));
+
+        // ...and if the entry turns up before the call runs, it still can't write.
+        $this->listing('harbour-view', published: false);
+        $result = json_decode($this->as($user, fn () => (new PublishEntries)->handle($request)), true);
+
+        $this->assertStringContainsString('would have been refused', $result['error']);
+        $this->assertFalse(Entry::find('listings-harbour-view')->published());
+    }
+
+    public function test_a_tool_call_that_was_never_shown_for_approval_is_refused(): void
+    {
+        $this->listing('harbour-view', published: false);
+
+        $result = json_decode($this->as($this->staff('super', super: true), fn () => (new PublishEntries)->handle(new Request(['entries' => ['harbour-view']], 'call-never-shown'))), true);
+
+        $this->assertStringContainsString("There's no record of this change being shown for approval", $result['error']);
+        $this->assertFalse(Entry::find('listings-harbour-view')->published());
+    }
+
+    public function test_a_csv_row_created_since_the_card_refuses_the_import(): void
+    {
+        $this->listing('harbour-view', ['mls' => 'A100']);
+        $this->attachCsv("mls,title,price\nA100,Harbour View,525000\nA200,Garden Suite,1\n");
+        $arguments = ['attachment_id' => 'csv-1', 'collection' => 'listings', 'mapping' => [['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'title'], ['column' => 'price', 'field' => 'price']], 'match_by' => 'mls'];
+        $request = new Request($arguments, 'call-csv');
+        $user = $this->lister();
+
+        $this->as($user, fn () => (new ImportCsv)->shouldRequestApproval($request));
+        $this->listing('garden-suite', ['mls' => 'A200']);
+
+        $result = json_decode($this->as($user, fn () => (new ImportCsv)->handle($request)), true);
+
+        $this->assertStringContainsString('This changed since you approved it', $result['error']);
+        $this->assertSame(100000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_set_anchors_on_the_card_say_what_they_point_at(): void
+    {
+        $this->listing('harbour-view', ['story' => [
+            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'First paragraph here.']]],
+            ['type' => 'set', 'attrs' => ['id' => 'q1', 'values' => ['type' => 'quote', 'text' => 'Lovely']]],
+        ]]);
+
+        $reason = $this->as($this->lister(), fn () => (new UpdateEntry)->shouldRequestApproval(new Request(['entry' => 'harbour-view', 'sets' => [
+            ['field' => 'story', 'action' => 'add', 'type' => 'quote', 'position' => 'after paragraph 1', 'values' => [['handle' => 'text', 'value' => 'New']]],
+            ['field' => 'story', 'action' => 'move', 'set_id' => 'set 2', 'position' => 'start'],
+        ]]))->reason);
+
+        $this->assertStringContainsString('Add Quote set after paragraph 1 ("First paragraph here.")', $reason);
+        $this->assertStringContainsString('Move Quote set (id q1) at the start', $reason);
+    }
+
+    public function test_adding_a_set_runs_after_approval(): void
+    {
+        $this->listing('harbour-view', ['story' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Intro.']]]]]);
+        $request = new Request(['entry' => 'harbour-view', 'sets' => [['field' => 'story', 'action' => 'add', 'type' => 'quote', 'values' => [['handle' => 'text', 'value' => 'New']]]]], 'call-add-set');
+        $user = $this->lister();
+
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($request));
+        $result = json_decode($this->as($user, fn () => (new UpdateEntry)->handle($request)), true);
+
+        $this->assertArrayNotHasKey('error', $result);
+        $this->assertSame('New', Entry::find('listings-harbour-view')->get('story')[1]['attrs']['values']['text']);
+    }
+
+    public function test_a_card_stays_a_card_when_its_answered_after_things_changed(): void
+    {
+        $this->listing('harbour-view', published: false);
+        $request = new Request(['entries' => ['harbour-view']], 'call-stays');
+        $user = $this->staff('super', super: true);
+
+        $this->assertNotNull($this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request)));
+
+        // Deleted before the answer: the resume still sees a gated call,
+        // and running it refuses.
+        Entry::find('listings-harbour-view')->delete();
+
+        $this->assertNotNull($this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request)));
+        $result = json_decode($this->as($user, fn () => (new PublishEntries)->handle($request)), true);
+
+        $this->assertArrayHasKey('error', $result);
+    }
+
+    public function test_publishing_an_entry_edited_since_the_card_is_refused(): void
+    {
+        $this->listing('harbour-view', published: false);
+        $request = new Request(['entries' => ['harbour-view']], 'call-pub-drift');
+        $user = $this->staff('super', super: true);
+
+        $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request));
+        Entry::find('listings-harbour-view')->set('title', 'Something else')->save();
+
+        $result = json_decode($this->as($user, fn () => (new PublishEntries)->handle($request)), true);
+
+        $this->assertStringContainsString('This changed since you approved it', $result['error']);
+        $this->assertFalse(Entry::find('listings-harbour-view')->published());
     }
 }

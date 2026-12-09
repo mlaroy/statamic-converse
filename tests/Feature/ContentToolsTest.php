@@ -194,7 +194,7 @@ class ContentToolsTest extends TestCase
 
         $this->assertStringStartsWith("Create a draft entry \"Harbour View\" in Listings:\n• Title: Harbour View\n• Price: 525000\n• Slug: harbour-view", $reason);
         $this->assertStringContainsString("It won't be on the website until someone publishes it.", $reason);
-        $this->assertStringContainsString('This will be refused', $this->reason(CreateEntry::class, ['collection' => 'listings', 'title' => 'No price']));
+        $this->assertNull($this->as($this->lister(), fn () => (new CreateEntry)->shouldRequestApproval(new Request(['collection' => 'listings', 'title' => 'No price']))));
     }
 
     // update_entry_fields

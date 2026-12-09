@@ -92,12 +92,13 @@ class TurnSafetyTest extends TestCase
     {
         $this->entry('pages', 'about', published: false);
 
-        $reason = $this->inThread('slack', 'U-unlinked', fn () => (new PublishEntries)
-            ->shouldRequestApproval(new Request(['entries' => ['about']]))->reason);
+        $request = new Request(['entries' => ['about']], 'call-unlinked');
+        $approval = $this->inThread('slack', 'U-unlinked', fn () => (new PublishEntries)->shouldRequestApproval($request));
+        $result = $this->inThread('slack', 'U-unlinked', fn () => json_decode((new PublishEntries)->handle($request), true));
 
-        $this->assertStringContainsString('• about', $reason);
-        $this->assertStringContainsString("No one is signed in as a Statamic user for this chat, so this change can't run.", $reason);
-        $this->assertStringNotContainsString('will be refused', $reason);
+        // No card to answer; the model hears why instead.
+        $this->assertNull($approval);
+        $this->assertStringContainsString("isn't connected to a Statamic user", $result['error']);
     }
 
     public function test_chat_app_channels_are_refused_by_default(): void

@@ -358,10 +358,10 @@ class BardAndAssetsTest extends TestCase
         $uploader = $this->lister('uploader', ['upload assets assets']);
 
         $missing = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'], $uploader);
-        $card = $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'], $uploader);
+        $approval = $this->as($uploader, fn () => (new UploadAttachment)->shouldRequestApproval(new Request(['attachment_id' => 'att-1', 'container' => 'assets'])));
 
         $this->assertStringContainsString('Ask the person which folder in Assets it should go in before uploading: the top level (folder "/") or elsewhere, listings', $missing['error']);
-        $this->assertStringContainsString('This will be refused: Ask the person which folder', $card);
+        $this->assertNull($approval);
         $this->assertFalse(Storage::disk('assets')->exists('logo.png'));
     }
 
@@ -396,7 +396,8 @@ class BardAndAssetsTest extends TestCase
 
         $this->assertStringStartsWith('Upload porch.png (68 B) to Assets › listings › porch.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], $uploader));
         // Hero has no folder of its own, so it asks.
-        $this->assertStringContainsString('Ask the person which folder', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'], $uploader));
+        $this->assertNull($this->as($uploader, fn () => (new UploadAttachment)->shouldRequestApproval(new Request(['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero']))));
+        $this->assertStringContainsString('Ask the person which folder', $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'], $uploader)['error']);
     }
 
     public function test_list_asset_folders_shows_the_top_level_and_every_folder(): void
