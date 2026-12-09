@@ -13,12 +13,14 @@ use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\FreshStatamic;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
+use Cascadia\StatamicConverse\Usage\UsageRecorder;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Laravel\Ai\AiServiceProvider;
+use Laravel\Ai\Events\StepCompleted;
 use Laravel\Converse\Accounts\PendingLink;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
@@ -196,6 +198,7 @@ class ServiceProvider extends AddonServiceProvider
     protected function recordChanges(): void
     {
         Event::subscribe(ChangeRecorder::class);
+        Event::listen(StepCompleted::class, [UsageRecorder::class, 'handle']);
     }
 
     protected function registerPermission(): void

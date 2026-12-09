@@ -1,0 +1,139 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tests\Feature;
+
+use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
+use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
+use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Usage\Caps;
+use Cascadia\StatamicConverse\Usage\EnforceSpendingCaps;
+use Cascadia\StatamicConverse\Usage\Prices;
+use Cascadia\StatamicConverse\Usage\UsageRecord;
+use Illuminate\Support\Carbon;
+use Laravel\Converse\Facades\Converse;
+use Statamic\Facades\Entry;
+use Statamic\Facades\Role;
+
+/**
+ * Pro: token usage per model call, and monthly spending caps.
+ */
+class UsageAndCapsTest extends TestCase
+{
+    use RunsChats;
+
+    protected ?string $edition = 'pro';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpChats();
+        Converse::agent('test-bot', TestAgent::class)->connections(['cp', 'terminal'])->middleware(EnforceSpendingCaps::class);
+    }
+
+    private function editor(string $id = 'editor')
+    {
+        return $this->staff($id, ['access cp', 'use converse assistant', 'view pages entries']);
+    }
+
+    private function used(string $user, int $tokens, float $cost = 0): void
+    {
+        UsageRecord::query()->create(['user_id' => $user, 'user_name' => $user, 'channel' => 'cp', 'provider' => 'anthropic', 'model' => 'claude-sonnet-5-5', 'input_tokens' => $tokens, 'output_tokens' => 0, 'cost' => $cost, 'created_at' => now()]);
+    }
+
+    public function test_each_model_call_in_a_chat_is_recorded_for_the_person(): void
+    {
+        $this->editor();
+        TestAgent::fake(['Hello.']);
+
+        $this->terminal('Hi', 'editor');
+
+        $record = UsageRecord::query()->firstOrFail();
+        $this->assertSame('editor', $record->user_id);
+        $this->assertSame('terminal', $record->channel);
+    }
+
+    public function test_costs_are_estimated_from_prices_with_cached_input_cheaper(): void
+    {
+        $this->assertSame(3.0, Prices::cost('claude-sonnet-5-5', 1_000_000, null, null, 0));
+        $this->assertSame(0.3 + 15.0, Prices::cost('claude-sonnet-5-5', 1_000_000, 1_000_000, null, 1_000_000));
+        $this->assertEqualsWithDelta(0.7, Prices::cost('grok-4.20-non-reasoning-x', 1_000_000, null, null, 1_000_000), 0.0001);
+        $this->assertNull(Prices::cost('some-unknown-model', 10, null, null, 10));
+    }
+
+    public function test_a_person_over_their_cap_is_stopped_before_the_model_is_called(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 1000]);
+        $this->editor();
+        $this->used('editor', 1000);
+        TestAgent::fake(['Should not be said.']);
+
+        $this->artisan('converse:chat', ['bot' => 'test-bot', 'prompt' => 'Hi', '--thread' => 'cap-thread', '--user' => 'editor'])
+            ->expectsOutputToContain("You've reached this month's assistant limit")
+            ->run();
+        $this->assertSame('Jan 1', Caps::resetsOn(Carbon::parse('2026-12-09')));
+
+        TestAgent::assertNeverPrompted();
+    }
+
+    public function test_the_site_cap_stops_everyone_and_says_so(): void
+    {
+        config(['statamic-converse.caps.site_cost' => 1]);
+        $this->editor();
+        $this->used('someone-else', 10, 1.5);
+        TestAgent::fake(['Should not be said.']);
+
+        $this->artisan('converse:chat', ['bot' => 'test-bot', 'prompt' => 'Hi', '--thread' => 'site-cap', '--user' => 'editor'])
+            ->expectsOutputToContain("The assistant has reached this site's limit for the month")
+            ->run();
+
+        TestAgent::assertNeverPrompted();
+    }
+
+    public function test_answering_a_card_still_works_after_the_cap_is_reached(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $thread = $this->terminal('Publish about', 'editor');
+        config(['statamic-converse.caps.user_tokens' => 10]);
+        $this->used('editor', 50);
+        $this->terminal('yes', 'editor', $thread);
+
+        $this->assertTrue(Entry::find('pages-about')->published());
+    }
+
+    public function test_a_heads_up_at_80_percent_comes_once(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 1000]);
+        $this->editor();
+        $this->used('editor', 850);
+        TestAgent::fake(['One.', 'Two.']);
+
+        $this->artisan('converse:chat', ['bot' => 'test-bot', 'prompt' => 'Hi', '--thread' => 'warn-1', '--user' => 'editor'])
+            ->expectsOutputToContain('85% of this month\'s assistant limit is used')->run();
+        $this->artisan('converse:chat', ['bot' => 'test-bot', 'prompt' => 'Hi again', '--thread' => 'warn-2', '--user' => 'editor'])
+            ->doesntExpectOutputToContain('assistant limit')->run();
+    }
+
+    public function test_role_limits_override_the_default_and_the_most_generous_wins(): void
+    {
+        // Roles saved here are written to the test app's files, so remove them after.
+        Role::make('cap_editor')->save();
+        Role::make('cap_admin')->save();
+
+        try {
+            config(['statamic-converse.caps.user_tokens' => 100, 'statamic-converse.caps.roles' => ['cap_editor' => ['tokens' => 1000], 'cap_admin' => ['tokens' => null]]]);
+            $editor = $this->editor()->assignRole('cap_editor');
+            $both = $this->editor('boss')->assignRole('cap_editor')->assignRole('cap_admin');
+
+            $this->assertSame(1000, Caps::userLimits($editor)['tokens']);
+            $this->assertNull(Caps::userLimits($both)['tokens']);
+            $this->assertSame(100, Caps::userLimits($this->editor('plain'))['tokens']);
+        } finally {
+            Role::find('cap_editor')?->delete();
+            Role::find('cap_admin')?->delete();
+        }
+    }
+}
