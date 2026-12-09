@@ -18,12 +18,15 @@ class ContentTools
         SearchAssets::class,
         ListAssetFolders::class,
         ListChatFiles::class,
+        ListGlobals::class,
+        GetGlobals::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,
         RenameTerm::class,
         TagEntries::class,
         UploadAttachment::class,
+        UpdateGlobals::class,
     ];
 
     public static function enabled(): bool

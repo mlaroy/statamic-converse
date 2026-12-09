@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Statamic\Facades\Entry;
+use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Term;
 use Statamic\Facades\User;
 
@@ -140,7 +141,7 @@ class ChangeLogController
     protected function entries(Collection $entries): array
     {
         return $entries->map(function (array $entry): array {
-            $current = $entry['id'] ? rescue(fn () => Entry::find($entry['id']) ?? (str_contains($entry['id'], '::') ? Term::find($entry['id']) : null), null, report: false) : null;
+            $current = $entry['id'] ? rescue(fn () => $this->findSubject((string) $entry['id']), null, report: false) : null;
             $before = (array) ($entry['before'] ?? []);
             $after = (array) ($entry['after'] ?? []);
 
@@ -157,6 +158,21 @@ class ChangeLogController
                 ])->values()->all(),
             ];
         })->values()->all();
+    }
+
+    /**
+     * Whatever a record's row is about, for its edit link: an entry, a term
+     * ("tags::slug") or a global set's site ("globals:handle:site").
+     */
+    protected function findSubject(string $id): mixed
+    {
+        if (str_starts_with($id, 'globals:')) {
+            [, $handle, $site] = array_pad(explode(':', $id, 3), 3, null);
+
+            return GlobalSet::findByHandle((string) $handle)?->in((string) $site);
+        }
+
+        return Entry::find($id) ?? (str_contains($id, '::') ? Term::find($id) : null);
     }
 
     protected function display(string $field, mixed $value): string
