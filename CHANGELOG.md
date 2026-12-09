@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Drag files onto the control panel chat to attach them, anywhere in the chat. They go through the same checks as the paperclip (file types, size and how many), with the same messages for files that can't be attached.
+- The approval card's Details toggle is a Statamic button with a chevron and the control panel's own focus ring, instead of the browser's default disclosure triangle.
 - On a queue worker, each Converse job starts with a fresh Statamic cache, so blueprints edited while the worker runs reach the bot without a restart.
 
 ## 0.1.3 (2026-12-09)

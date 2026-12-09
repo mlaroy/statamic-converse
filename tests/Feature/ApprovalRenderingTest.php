@@ -67,4 +67,15 @@ class ApprovalRenderingTest extends TestCase
         $this->assertStringContainsString('approval.reason', $bundle);
         $this->assertDoesNotMatchRegularExpression('/(text|innerHTML):\s*[\w.]*approval\.reason/', $bundle);
     }
+
+    public function test_the_details_toggle_is_a_statamic_button_not_a_raw_details_element(): void
+    {
+        $card = $this->source('components/converse/ApprovalCard.vue');
+
+        $this->assertStringNotContainsString('<details', $card);
+        $this->assertStringNotContainsString('<summary', $card);
+        $this->assertMatchesRegularExpression('/<Button[^>]*variant="ghost"[^>]*:aria-expanded=[^>]*>\s*Details\s*<\/Button>/', $card);
+        $this->assertStringContainsString("detailsOpen ? 'chevron-down' : 'chevron-right'", $card);
+        $this->assertStringContainsString('v-if="detailsOpen"', $card);
+    }
 }

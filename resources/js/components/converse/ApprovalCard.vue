@@ -6,6 +6,7 @@ import {
     type PendingApproval,
 } from '@laravel/converse-vue';
 import { Button, Description, Heading } from '@statamic/cms/ui';
+import { ref, useId } from 'vue';
 
 defineProps<{
     approval: PendingApproval;
@@ -14,6 +15,9 @@ defineProps<{
 }>();
 
 defineEmits<{ approve: []; reject: [] }>();
+
+const detailsOpen = ref(false);
+const detailsId = useId();
 
 function display(value: unknown): string {
     return typeof value === 'string' ? value : JSON.stringify(value);
@@ -28,15 +32,29 @@ function display(value: unknown): string {
             <Description v-if="approval.reason" class="whitespace-pre-line">{{ approval.reason }}</Description>
         </div>
 
-        <details v-if="Object.keys(approval.arguments).length" class="text-xs text-gray-500 dark:text-gray-400">
-            <summary class="cursor-pointer select-none">Details</summary>
-            <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono">
+        <div v-if="Object.keys(approval.arguments).length" class="space-y-2 text-xs">
+            <Button
+                class="-ms-2"
+                size="xs"
+                variant="ghost"
+                :icon="detailsOpen ? 'chevron-down' : 'chevron-right'"
+                :aria-expanded="detailsOpen ? 'true' : 'false'"
+                :aria-controls="detailsId"
+                @click="detailsOpen = !detailsOpen"
+            >
+                Details
+            </Button>
+            <dl
+                v-if="detailsOpen"
+                :id="detailsId"
+                class="ms-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-s border-gray-200 ps-3 font-mono text-gray-500 dark:border-white/10 dark:text-gray-400"
+            >
                 <template v-for="(value, name) in approval.arguments" :key="name">
                     <dt>{{ name }}</dt>
                     <dd class="break-all text-gray-900 dark:text-gray-100">{{ display(value) }}</dd>
                 </template>
             </dl>
-        </details>
+        </div>
 
         <Description v-if="decision">{{ decision.action === 'approve' ? 'Approved' : 'Rejected' }}. Waiting for the other answers.</Description>
 
