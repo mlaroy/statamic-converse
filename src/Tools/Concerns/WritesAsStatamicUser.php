@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tools\Concerns;
 
+use Cascadia\StatamicConverse\Support\ApprovalText;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
@@ -32,7 +33,7 @@ trait WritesAsStatamicUser
      */
     public function shouldRequestApproval(Request $request): ?Approval
     {
-        return Approval::required($this->approvalReason($request));
+        return Approval::required(ApprovalText::fit($this->approvalReason($request)));
     }
 
     /**
