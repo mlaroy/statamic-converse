@@ -57,7 +57,7 @@ class UpdateGlobals extends WriteTool
         $lines = collect($plan['changes'])->flatMap(fn (array $change): array => $change['lines']
             ? array_map(fn (string $line): string => "• {$change['label']}: {$line}", $change['lines'])
             : ["• {$change['label']}: {$change['shown_before']}".($change['inherited'] ? ' (inherited)' : '')." → {$change['shown_after']}"])
-            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->preview($alt['alt'])}"));
+            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->newAlt($alt['alt'])}"));
 
         $variables = $plan['variables'];
         $note = $variables->hasOrigin()

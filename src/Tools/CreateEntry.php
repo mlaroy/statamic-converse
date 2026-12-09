@@ -59,7 +59,7 @@ class CreateEntry extends WriteTool
         $blueprint = $plan['collection']->entryBlueprint();
         $lines = collect($plan['shown'])
             ->map(fn ($value, $handle) => '• '.$this->fieldLabel($plan['collection'], $handle).': '.(($field = $blueprint->field($handle)) ? $this->describeNewValue($field, $value) : $this->preview($value)))
-            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['alt'])}"));
+            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->newAlt($alt['alt'])}"));
 
         return "Create a draft entry \"{$plan['title']}\" in {$plan['collection']->title()}".(Site::multiEnabled() ? " ({$plan['site']})" : '').":\n"
             .$lines->implode("\n")

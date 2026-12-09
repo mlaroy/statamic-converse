@@ -36,6 +36,7 @@ tabs:
           - { handle: mls, field: { type: text, display: 'MLS number' } }
           - { handle: price, field: { type: integer, required: true, display: Price } }
           - { handle: summary, field: { type: textarea, display: Summary } }
+          - { handle: notes, field: { type: markdown, display: Notes } }
           - { handle: featured, field: { type: toggle, display: Featured } }
           - { handle: status, field: { type: select, display: Status, options: { for_sale: 'For sale', sold: Sold } } }
           - { handle: open_house, field: { type: date, display: 'Open house' } }

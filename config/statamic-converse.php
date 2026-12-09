@@ -194,6 +194,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Raw HTML in Markdown fields (Pro)
+    |--------------------------------------------------------------------------
+    |
+    | Markdown written by the assistant has raw HTML stripped and unsafe links
+    | (javascript: and the like) removed, the same as Bard. Turn this on only
+    | if everyone who can approve changes is trusted to check the HTML.
+    |
+    */
+
+    'markdown_html' => (bool) env('STATAMIC_CONVERSE_MARKDOWN_HTML', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Migrations
     |--------------------------------------------------------------------------
     |

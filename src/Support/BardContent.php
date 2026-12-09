@@ -63,7 +63,7 @@ class BardContent
             ->newInstance(['html_input' => 'strip', 'allow_unsafe_links' => false])
             ->parse($markdown);
 
-        $nodes = (new Augmentor($field->fieldtype()))->renderHtmlToProsemirror($html)['content'] ?? [];
+        $nodes = ValueSafety::bard((new Augmentor($field->fieldtype()))->renderHtmlToProsemirror($html)['content'] ?? []);
 
         $notAllowed = static::notAllowed($nodes, static::buttons($field));
 
@@ -262,8 +262,10 @@ class BardContent
         }
 
         $count = is_array($value) ? count($value) : substr_count($text, "\n\n") + 1;
+        $links = ValueSafety::bardLinks($value);
 
-        return $count.' '.Str::plural('block', $count).': "'.Str::limit(preg_replace('/\s+/', ' ', $text), $length, '…').'"';
+        return $count.' '.Str::plural('block', $count).': "'.Str::limit(preg_replace('/\s+/', ' ', $text), $length, '…').'"'
+            .($links !== [] ? ' (links: '.ValueSafety::listOf($links, 10).')' : '');
     }
 
     protected static function block(mixed $node, string $prefix = ''): string

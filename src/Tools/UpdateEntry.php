@@ -57,7 +57,7 @@ class UpdateEntry extends WriteTool
         $lines = collect($plan['changes'])->flatMap(fn (array $change, string $handle): array => $change['lines']
             ? array_map(fn (string $line): string => "• {$change['label']}: {$line}", $change['lines'])
             : ["• {$change['label']}: {$change['shown_before']} → {$change['shown_after']}"])
-            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->preview($alt['alt'])}"));
+            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->newAlt($alt['alt'])}"));
 
         return "Change {$count} ".Str::plural('field', $count)." on {$this->label($plan['entry'])}:\n".$lines->implode("\n")
             .($plan['entry']->revisionsEnabled() ? "\n\nThis collection uses revisions, so it's saved as a working copy for review." : '');

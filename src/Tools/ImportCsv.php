@@ -5,8 +5,10 @@ namespace Cascadia\StatamicConverse\Tools;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\ApprovalText;
+use Cascadia\StatamicConverse\Support\BardContent;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Support\CsvFile;
+use Cascadia\StatamicConverse\Support\ValueSafety;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
 use Cascadia\StatamicConverse\Tools\Concerns\ReadsChatCsv;
@@ -91,10 +93,23 @@ class ImportCsv extends WriteTool
             $heading .= $plan['publish'] ? ' New entries will be published.' : ' New entries are saved as drafts.';
         }
 
+        // Rows with HTML or links are named here, however far down they are.
+        $flagged = collect($plan['rows'])->whereIn('status', ['update', 'create'])
+            ->map(fn (array $row) => ['row' => $row['row'], 'notes' => $this->rowWarnings($row, $plan['blueprint'])])
+            ->filter(fn (array $row) => $row['notes'] !== [])
+            ->values();
+
+        if ($flagged->isNotEmpty()) {
+            $heading .= "\n".$flagged->count().' '.($flagged->count() === 1 ? 'row contains' : 'rows contain').' HTML or links, so check '.($flagged->count() === 1 ? 'it' : 'them').': '
+                .$flagged->take(8)->map(fn (array $row) => "row {$row['row']} (".implode('; ', $row['notes']).')')->implode(', ')
+                .($flagged->count() > 8 ? ', and rows '.$flagged->slice(8)->take(40)->pluck('row')->implode(', ').($flagged->count() > 48 ? ' and '.($flagged->count() - 48).' more' : '') : '')
+                .'.';
+        }
+
         $lines = collect($plan['rows'])
             ->whereIn('status', ['update', 'create', 'skipped'])
             ->groupBy('status')
-            ->flatMap(fn ($rows) => $rows->take(self::LISTED)->map(fn (array $row) => $this->line($row))->concat($rows->count() > self::LISTED ? ['• …and '.($rows->count() - self::LISTED).' more '.$rows->first()['status'].' rows'] : []))
+            ->flatMap(fn ($rows) => $rows->take(self::LISTED)->map(fn (array $row) => $this->line($row, $plan['blueprint']))->concat($rows->count() > self::LISTED ? ['• …and '.($rows->count() - self::LISTED).' more '.$rows->first()['status'].' rows'] : []))
             ->implode("\n");
 
         return ApprovalText::fit($heading."\n".$lines);
@@ -471,7 +486,7 @@ class ImportCsv extends WriteTool
             }
 
             $field = $blueprint->field($handle) ?? new Field($handle, []);
-            $changes[$handle] = ['label' => (string) ($blueprint->field($handle)?->display() ?? $handle), 'before' => $before, 'after' => $after, 'shown_before' => $this->describeValue($field, $before), 'shown_after' => $this->describeValue($field, $after)];
+            $changes[$handle] = ['label' => (string) ($blueprint->field($handle)?->display() ?? $handle), 'before' => $before, 'after' => $after, 'shown_before' => $this->describeValue($field, $before), 'shown_after' => $this->describeNewValue($field, $after)];
         }
 
         if (isset($changes['slug']) && Entry::query()->where('collection', $entry->collectionHandle())->where('site', $entry->locale())->where('slug', $changes['slug']['after'])->first()) {
@@ -660,13 +675,43 @@ class ImportCsv extends WriteTool
     }
 
     /**
+     * What a row's new values contain that the person should see: "Body:
+     * contains HTML", "Website: contains links: https://…".
+     *
+     * @param  array<string, mixed>  $row
+     * @return list<string>
+     */
+    protected function rowWarnings(array $row, Blueprint $blueprint): array
+    {
+        $values = $row['status'] === 'update'
+            ? collect($row['changes'] ?? [])->mapWithKeys(fn ($change, $handle) => [$change['label'] => $change['after']])->all()
+            : collect($row['values'] ?? [])->mapWithKeys(fn ($value, $handle) => [(string) ($blueprint->field($handle)?->display() ?? $handle) => $value])->all();
+
+        $notes = [];
+
+        foreach ($values as $label => $value) {
+            $warnings = match (true) {
+                is_string($value) => ValueSafety::warnings($value),
+                is_array($value) && BardContent::looksLikeBard($value) => ($links = ValueSafety::bardLinks($value)) ? ['contains links: '.ValueSafety::listOf($links)] : [],
+                default => [],
+            };
+
+            if ($warnings !== []) {
+                $notes[] = "{$label}: ".implode(', ', $warnings);
+            }
+        }
+
+        return $notes;
+    }
+
+    /**
      * @param  array<string, mixed>  $row
      */
-    protected function line(array $row): string
+    protected function line(array $row, Blueprint $blueprint): string
     {
         return match ($row['status']) {
             'update' => "• Row {$row['row']}: {$this->label($row['entry'])}: ".collect($row['changes'])->map(fn ($change) => "{$change['label']}: {$change['shown_before']} → {$change['shown_after']}")->implode('; '),
-            'create' => "• Row {$row['row']}: new \"{$row['title']}\"",
+            'create' => "• Row {$row['row']}: new \"".ValueSafety::shown((string) $row['title'], 120).'"'.(($notes = $this->rowWarnings($row, $blueprint)) ? ' (check: '.implode('; ', $notes).')' : ''),
             default => "• Row {$row['row']}".(! empty($row['key']) ? " ({$row['key']})" : '')." skipped: {$row['reason']}",
         };
     }

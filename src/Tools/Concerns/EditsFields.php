@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tools\Concerns;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\BardContent;
+use Cascadia\StatamicConverse\Support\ValueSafety;
 use Illuminate\Container\Container;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
@@ -282,6 +283,10 @@ trait EditsFields
      */
     protected function describeNewValue(Field $field, mixed $value): string
     {
+        if (is_string($value) && $value !== '' && ! in_array($field->type(), ['assets', 'bard', 'select', 'radio', 'button_group', 'checkboxes', 'terms'], true)) {
+            return ValueSafety::shown($value, static::NEW_VALUE_LIMIT);
+        }
+
         $shown = $this->describeValue($field, $value);
 
         if ($field->type() !== 'assets' || $value === null || $value === []) {
@@ -400,6 +405,8 @@ trait EditsFields
                 }
 
                 return [$date->format($field->get('time_enabled') ? 'Y-m-d H:i' : 'Y-m-d'), null];
+            case 'markdown':
+                return [ValueSafety::markdown(is_scalar($value) ? (string) $value : (string) json_encode($value)), null];
             default:
                 return [is_scalar($value) || $value === null ? $value : json_encode($value), null];
         }
@@ -545,6 +552,20 @@ trait EditsFields
 
         return [$fields->process()->values()->all(), []];
     }
+
+    /**
+     * New alt text for a card, with any warnings.
+     */
+    protected function newAlt(mixed $alt): string
+    {
+        return is_string($alt) && $alt !== '' ? ValueSafety::shown($alt, 300) : $this->preview($alt);
+    }
+
+    /**
+     * A new text value for a card: whole up to this, then "+N more
+     * characters". Before values stay short.
+     */
+    protected const NEW_VALUE_LIMIT = 800;
 
     /**
      * A value for an approval card: short, one line.
