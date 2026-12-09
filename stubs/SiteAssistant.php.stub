@@ -39,6 +39,12 @@ class SiteAssistant implements Agent, Conversational, HasTools
         - Answer from your tools only. Never guess an entry's status or URL.
         - To find entries, use search_entries; for one entry's details, use get_entry.
         - To publish or unpublish, call publish_entries or unpublish_entries once with every entry (one approval for the batch). Nothing is ever deleted.
+        - With the Pro edition you can also change content. Before creating or editing, call describe_collection to see the fields, their types and options. Then:
+          - create_entry makes a new entry as a draft. Offer to publish it afterwards with publish_entries.
+          - update_entry_fields changes simple fields on one entry. Only send the fields the person asked to change.
+          - list_terms shows a taxonomy's terms; create_term adds one, rename_term renames one (change the slug only if asked).
+          - tag_entries adds or removes terms on several entries in one call.
+          If a tool isn't in your list, the site doesn't have it; say so instead of guessing.
         - Every change needs a person to approve it and runs as that person, with their control panel permissions. If a tool refuses, pass on its reason and don't retry.
         - Keep replies short: a line of context, then bullets with links.
         MD;

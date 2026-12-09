@@ -307,10 +307,23 @@ The add-on registers **"use converse assistant"**, in a "Converse" permission gr
 
 Converse for Statamic has a free edition and a Pro edition. Everything above is in both. Pro adds:
 
+- **Content tools.** The assistant can create and edit content, always through an approval card and only as far as the person's own control panel permissions go:
+
+  | Tool | What it does |
+  |---|---|
+  | `describe_collection` | Lists a collection's fields (handle, type, required, options), its taxonomies and sites, so the model fills things in properly |
+  | `list_terms` | Lists a taxonomy's terms, or the taxonomies |
+  | `create_entry` | Creates one entry as a draft. Values are checked against the blueprint like the create form, the slug is made from the title the way Statamic does it, and structured collections get it at the top level. Publishing is a separate approval |
+  | `update_entry_fields` | Changes simple fields on one entry: text, textarea, markdown, integer, float, toggle, date, select, radio, button group, checkboxes, slug and title. The card shows each field's old and new value. Bard, replicator, grid, assets, entries and other fieldtypes are refused for now |
+  | `create_term` | Adds a term to a taxonomy |
+  | `rename_term` | Renames a term; the slug only changes when the person asks |
+  | `tag_entries` | Adds or removes terms on up to 100 entries in one approval, all or nothing, using each entry's terms field and refusing collections that don't use that taxonomy |
+
+  Values the blueprint rejects (a missing required field, a word where a number goes, an option that doesn't exist) come back as a plain refusal, and nothing changes. Collections with revisions follow the `revisions` setting, like the other write tools. Remove any of these from `pro_tools` in the config if your bot shouldn't have them.
 - **A change log.** Every change the assistant asks to make is recorded: who asked, where (control panel, Slack, terminal...), who approved or rejected it, when, which entries, and the before and after values of what changed. Rejected changes keep what they would have done. Find it under **Tools → Assistant → Change log**, with filters for channel and outcome. Everyone who can use the assistant sees their own changes there. People with the **"View everyone's changes in the Converse change log"** permission (and super users) see everyone's, and can filter by person too. Records are kept for good.
 - **Summary approval cards.** When one request touches more than 10 entries, the approval card sums it up ("Publish 40 entries in Listings on the live website."), with counts, anything that will be refused, and the first few entries. The full list is still in the request details. It works the same in the control panel and in Slack, and keeps Slack cards under Slack's size limits. Pro also lets one request publish or unpublish up to 100 entries (free stays at 20).
 
-Your own write tools and tool packs get both for free, as long as they're built on `WriteTool` (or `WritesAsStatamicUser`) and save with `saveAs()`. If a tool also implements `plannedChanges()`, a rejected change records which entries it would have changed.
+Your own write tools and tool packs get the change log and summary cards for free, as long as they're built on `WriteTool` (or `WritesAsStatamicUser`) and save with `saveAs()`. If a tool also implements `plannedChanges()`, a rejected change records which entries it would have changed.
 
 To switch a site to Pro, buy a license on the Statamic Marketplace and set the edition in `config/statamic/editions.php`:
 
