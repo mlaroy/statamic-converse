@@ -8,10 +8,12 @@ use Cascadia\StatamicConverse\Tools\GetEntry;
 use Cascadia\StatamicConverse\Tools\ListTerms;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\RenameTerm;
+use Cascadia\StatamicConverse\Tools\SearchAssets;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\TagEntries;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
+use Cascadia\StatamicConverse\Tools\UploadAttachment;
 
 return [
 
@@ -134,18 +136,20 @@ return [
 
     /*
     | Pro edition: the content tools (create and edit entries, taxonomy terms,
-    | and two read tools that help the model use them). Only handed out on
+    | assets and uploads from the chat, and read tools that help the model). Only handed out on
     | Pro. Remove any you don't want the bot to have.
     */
 
     'pro_tools' => [
         DescribeCollection::class,
         ListTerms::class,
+        SearchAssets::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,
         RenameTerm::class,
         TagEntries::class,
+        UploadAttachment::class,
     ],
 
     /*

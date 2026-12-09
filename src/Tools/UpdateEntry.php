@@ -33,7 +33,7 @@ class UpdateEntry extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Change one or more fields on one entry: text, textarea, markdown, numbers, toggles, dates, options, slug or title. Call describe_collection first for the field handles and options. Rich text (Bard), replicators, grids, assets and entry links can\'t be changed yet.';
+        return 'Change one or more fields on one entry: text, textarea, markdown, numbers, toggles, dates, options, slug, title, rich text (Bard, written as Markdown) and assets (existing files by path). Call describe_collection first for the field handles and options. For Bard, mode "append" or "prepend" adds text and keeps everything else; for assets, mode "append" adds files and "remove" takes them off, and "alt" sets their alt text. Replicators, grids and entry links can\'t be changed yet.';
     }
 
     protected function approvalReason(Request $request): string
@@ -51,8 +51,9 @@ class UpdateEntry extends WriteTool
             return "Change fields on \"{$reference}\".\n\nThis will be refused: {$plan}";
         }
 
-        $count = count($plan['changes']);
-        $lines = collect($plan['changes'])->map(fn (array $change, string $handle): string => "• {$change['label']}: {$this->preview($change['before'])} → {$this->preview($change['after'])}");
+        $count = max(1, count($plan['changes']));
+        $lines = collect($plan['changes'])->map(fn (array $change, string $handle): string => "• {$change['label']}: {$change['shown_before']} → {$change['shown_after']}")
+            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->preview($alt['alt'])}"));
 
         return "Change {$count} ".Str::plural('field', $count)." on {$this->label($plan['entry'])}:\n".$lines->implode("\n")
             .($plan['entry']->revisionsEnabled() ? "\n\nThis collection uses revisions, so it's saved as a working copy for review." : '');
@@ -96,6 +97,7 @@ class UpdateEntry extends WriteTool
         }
 
         $savedAs = $this->saveAs($entry, $user);
+        $this->saveAlts($plan['alts']);
 
         return json_encode([
             'changed' => array_keys($plan['changes']),
@@ -106,7 +108,7 @@ class UpdateEntry extends WriteTool
     }
 
     /**
-     * @return array{entry: EntryContract, changes: array<string, array{label: string, before: mixed, after: mixed, stored: mixed}>}|string
+     * @return array{entry: EntryContract, changes: array<string, array{label: string, before: mixed, after: mixed, stored: mixed, shown_before: string, shown_after: string}>, alts: array<string, mixed>}|string
      */
     protected function plan(StatamicUser $user, Request $request): array|string
     {
@@ -139,17 +141,28 @@ class UpdateEntry extends WriteTool
         ];
 
         $values = $stored;
+        $options = $this->requestedOptions($request['fields'] ?? []);
+        $alts = [];
 
         foreach ($requested as $handle => $value) {
             if ($refusal = $this->fieldRefusal($blueprint, $handle)) {
                 return $refusal;
             }
 
-            [$parsed, $error] = $this->parseValue($blueprint->field($handle), $value);
+            $field = $blueprint->field($handle);
+            [$parsed, $error, $added] = $this->parseFieldValue($field, $value, $user, $options[$handle]['mode'] ?? 'replace', $stored[$handle] ?? null);
 
             if ($error) {
                 return $error;
             }
+
+            [$fieldAlts, $error] = $this->plannedAlts($field, $added, $options[$handle]['alt'] ?? null, $user);
+
+            if ($error) {
+                return $error;
+            }
+
+            $alts += $fieldAlts;
 
             $values[$handle] = $handle === 'slug' && $parsed ? Str::slug((string) $parsed, '-', Site::get($current->locale())?->lang()) : $parsed;
         }
@@ -184,19 +197,23 @@ class UpdateEntry extends WriteTool
                 continue;
             }
 
+            $field = $blueprint->field($handle);
+
             $changes[$handle] = [
-                'label' => (string) $blueprint->field($handle)->display(),
+                'label' => (string) $field->display(),
                 'before' => $before,
                 'after' => $handle === 'date' ? $values['date'] : $after,
                 'stored' => $after,
+                'shown_before' => $this->describeValue($field, $before),
+                'shown_after' => $this->describeValue($field, $handle === 'date' ? $values['date'] : $after),
             ];
         }
 
-        if ($changes === []) {
+        if ($changes === [] && $alts === []) {
             return 'Those fields already have those values, so there\'s nothing to change.';
         }
 
-        return ['entry' => $current, 'changes' => $changes];
+        return ['entry' => $current, 'changes' => $changes, 'alts' => $alts];
     }
 
     public function schema(JsonSchema $schema): array
@@ -206,7 +223,9 @@ class UpdateEntry extends WriteTool
             'collection' => $schema->string()->description('Collection handle, if you know it.'),
             'fields' => $schema->array()->items($schema->object([
                 'handle' => $schema->string()->required()->description('The field\'s handle, from describe_collection.'),
-                'value' => $schema->string()->required()->description('The new value. Numbers and true/false as text; dates as 2026-12-31; several options separated by commas; empty to clear.'),
+                'value' => $schema->string()->required()->description('The new value. Numbers and true/false as text; dates as 2026-12-31; several options separated by commas; Bard as Markdown; assets as paths separated by commas; empty to clear.'),
+                'mode' => $schema->string()->enum(['replace', 'append', 'prepend', 'remove'])->description('Leave out to replace. Bard: append or prepend. Assets: append or remove.'),
+                'alt' => $schema->string()->description('Assets only: alt text for the files being added.'),
             ]))->required()->description('The fields to change.'),
         ];
     }

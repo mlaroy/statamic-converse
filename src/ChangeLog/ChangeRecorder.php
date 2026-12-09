@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\ChangeLog;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\BardContent;
 use Cascadia\StatamicConverse\Tools\Concerns\WritesAsStatamicUser;
 use Closure;
 use Illuminate\Contracts\Container\Container;
@@ -436,6 +437,11 @@ class ChangeRecorder
 
     protected function value(mixed $value): mixed
     {
+        // Bard's ProseMirror nodes are kept as readable text.
+        if (BardContent::looksLikeBard($value)) {
+            $value = BardContent::toText($value);
+        }
+
         $json = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);
 
         return $json !== false && mb_strlen($json) > self::MAX_VALUE_LENGTH

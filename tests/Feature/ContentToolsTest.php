@@ -103,7 +103,8 @@ class ContentToolsTest extends TestCase
         $this->assertSame('integer', $fields['price']['type']);
         $this->assertSame(['for_sale', 'sold'], $fields['status']['options']);
         $this->assertTrue($fields['summary']['assistant_can_set']);
-        $this->assertFalse($fields['body']['assistant_can_set']);
+        $this->assertTrue($fields['body']['assistant_can_set']);
+        $this->assertFalse($fields['extras']['assistant_can_set']);
         $this->assertSame('use tag_entries', $fields['tags']['assistant_can_set']);
     }
 
@@ -151,14 +152,14 @@ class ContentToolsTest extends TestCase
         $missing = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'No price']);
         $notANumber = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Cheap', 'fields' => $this->fields(['price' => 'cheap'])]);
         $badOption = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Gone', 'fields' => $this->fields(['price' => '1', 'status' => 'gone'])]);
-        $bard = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Rich', 'fields' => $this->fields(['price' => '1', 'body' => 'Hello'])]);
+        $bard = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Rich', 'fields' => $this->fields(['price' => '1', 'extras' => 'Hello'])]);
         $unknown = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Odd', 'fields' => $this->fields(['price' => '1', 'colour' => 'red'])]);
 
         $this->assertStringContainsString('Price', $missing['error']);
         $this->assertStringContainsString('required', $missing['error']);
         $this->assertStringContainsString('"Price" needs a whole number', $notANumber['error']);
         $this->assertStringContainsString('doesn\'t have the option "gone". Choose from: for_sale, sold', $badOption['error']);
-        $this->assertStringContainsString('is a bard field', $bard['error']);
+        $this->assertStringContainsString('is a replicator field', $bard['error']);
         $this->assertStringContainsString('no field "colour"', $unknown['error']);
         $this->assertSame(0, Entry::query()->where('collection', 'listings')->count());
     }
@@ -225,7 +226,7 @@ class ContentToolsTest extends TestCase
         $this->listing('harbour-view');
         $viewer = $this->staff('viewer', ['access cp', 'use converse assistant', 'view listings entries']);
 
-        $this->assertStringContainsString('is a bard field', $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['body' => 'x'])])['error']);
+        $this->assertStringContainsString('is a replicator field', $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['extras' => 'x'])])['error']);
         $this->assertStringContainsString('publish_entries', $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['published' => 'true'])])['error']);
         $this->assertStringContainsString('required', $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => ''])])['error']);
         $this->assertStringContainsString('nothing to change', $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '100000'])])['error']);

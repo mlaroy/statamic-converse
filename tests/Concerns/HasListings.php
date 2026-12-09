@@ -4,6 +4,8 @@ namespace Cascadia\StatamicConverse\Tests\Concerns;
 
 use Cascadia\StatamicConverse\Support\Edition;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Blueprint;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Taxonomy;
@@ -36,7 +38,11 @@ tabs:
           - { handle: featured, field: { type: toggle, display: Featured } }
           - { handle: status, field: { type: select, display: Status, options: { for_sale: 'For sale', sold: Sold } } }
           - { handle: open_house, field: { type: date, display: 'Open house' } }
-          - { handle: body, field: { type: bard, display: Body } }
+          - { handle: body, field: { type: bard, display: Body, buttons: [h2, bold, italic, anchor, unorderedlist] } }
+          - { handle: story, field: { type: bard, display: Story, buttons: [h2, bold], sets: { main: { sets: { quote: { display: Quote, fields: [ { handle: text, field: { type: text } } ] } } } } } }
+          - { handle: extras, field: { type: replicator, display: Extras, sets: { main: { sets: { note: { fields: [ { handle: text, field: { type: text } } ] } } } } } }
+          - { handle: photos, field: { type: assets, display: Photos, container: assets, folder: listings, restrict: true, max_files: 3 } }
+          - { handle: hero, field: { type: assets, display: Hero, container: assets, max_files: 1 } }
           - { handle: tags, field: { type: terms, taxonomies: [tags], display: Tags } }
   sidebar:
     sections:
@@ -45,6 +51,14 @@ tabs:
           - { handle: slug, field: { type: slug, display: Slug } }
 YAML);
         Blueprint::setDirectory($this->blueprints);
+
+        config(['filesystems.disks.assets' => ['driver' => 'local', 'root' => $this->blueprints.'/assets', 'url' => '/assets']]);
+        AssetContainer::make('assets')->title('Assets')->disk('assets')->save();
+
+        foreach (['listings/one.jpg', 'listings/two.jpg', 'listings/three.jpg', 'listings/four.jpg', 'elsewhere/logo.png'] as $path) {
+            Storage::disk('assets')->put($path, 'not really an image');
+            AssetContainer::find('assets')->makeAsset($path)->save();
+        }
 
         Taxonomy::make('tags')->title('Tags')->save();
         Taxonomy::make('regions')->title('Regions')->save();
@@ -69,6 +83,6 @@ YAML);
 
     protected function lister(string $id = 'lister', array $extra = [])
     {
-        return $this->staff($id, ['access cp', 'use converse assistant', 'view listings entries', 'edit listings entries', 'create listings entries', 'view tags terms', ...$extra]);
+        return $this->staff($id, ['access cp', 'use converse assistant', 'view listings entries', 'edit listings entries', 'create listings entries', 'view tags terms', 'view assets assets', ...$extra]);
     }
 }

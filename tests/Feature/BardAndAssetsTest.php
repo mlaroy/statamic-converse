@@ -1,0 +1,314 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tests\Feature;
+
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
+use Cascadia\StatamicConverse\Support\BardContent;
+use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
+use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
+use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\CreateEntry;
+use Cascadia\StatamicConverse\Tools\SearchAssets;
+use Cascadia\StatamicConverse\Tools\UpdateEntry;
+use Cascadia\StatamicConverse\Tools\UploadAttachment;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Actions\ListAttachmentsAction;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\Enums\AttachmentType;
+use Statamic\Facades\Asset;
+use Statamic\Facades\Entry;
+
+/**
+ * Pro: Bard written as Markdown, Assets fields, and files uploaded from
+ * the chat.
+ */
+class BardAndAssetsTest extends TestCase
+{
+    use HasListings;
+    use RunsChats;
+
+    protected ?string $edition = 'pro';
+
+    /** A 1x1 transparent PNG. */
+    private const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpListings();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownListings();
+
+        parent::tearDown();
+    }
+
+    private function tool(string $tool, array $arguments, $user = null): array
+    {
+        $user ??= $this->lister();
+
+        return json_decode($this->as($user, fn () => (new $tool)->handle(new Request($arguments))), true);
+    }
+
+    private function reason(string $tool, array $arguments, $user = null): string
+    {
+        $user ??= $this->lister();
+
+        return $this->as($user, fn () => (new $tool)->shouldRequestApproval(new Request($arguments))->reason);
+    }
+
+    private function field(string $handle, string $value, array $extra = []): array
+    {
+        return [['handle' => $handle, 'value' => $value, ...$extra]];
+    }
+
+    private function nodes(array $entryData): array
+    {
+        return array_values($entryData);
+    }
+
+    // Bard
+
+    public function test_markdown_becomes_bard_content(): void
+    {
+        $this->listing('harbour-view');
+
+        $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', "## The house\n\nA **bright** home with [photos](https://example.com).\n\n- Two beds\n- One bath")]);
+
+        $body = Entry::find('listings-harbour-view')->get('body');
+        $this->assertSame('heading', $body[0]['type']);
+        $this->assertSame(2, $body[0]['attrs']['level']);
+        $this->assertSame('paragraph', $body[1]['type']);
+        $this->assertSame('bold', $body[1]['content'][1]['marks'][0]['type']);
+        $this->assertSame('link', collect($body[1]['content'])->firstWhere('text', 'photos')['marks'][0]['type']);
+        $this->assertSame('bulletList', $body[2]['type']);
+        $this->assertSame("## The house\n\nA bright home with photos.\n\n- Two beds\n- One bath", BardContent::toText($body));
+    }
+
+    public function test_formatting_the_toolbar_doesnt_offer_is_refused_by_name(): void
+    {
+        $this->listing('harbour-view');
+
+        $result = $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', "# Big\n\n> quoted\n\n| a | b |\n|---|---|\n| 1 | 2 |")]);
+
+        $this->assertStringContainsString('"Body" doesn\'t offer level 1 headings, quotes', $result['error']);
+        $this->assertNull(Entry::find('listings-harbour-view')->get('body'));
+    }
+
+    public function test_raw_html_and_scripts_are_stripped(): void
+    {
+        $this->listing('harbour-view');
+
+        $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', 'Hello <script>alert(1)</script><b>there</b> [x](javascript:alert(1))')]);
+
+        $json = json_encode(Entry::find('listings-harbour-view')->get('body'));
+        $this->assertStringNotContainsString('script', $json);
+        $this->assertStringNotContainsString('javascript', $json);
+    }
+
+    public function test_the_approval_card_previews_old_and_new_text(): void
+    {
+        $this->listing('harbour-view', ['body' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Old words.']]]]]);
+
+        $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', "New words.\n\nAnd more.")]);
+
+        $this->assertSame('Change 1 field on Harbour View [listings]:'."\n".'• Body: 1 block: "Old words." → 2 blocks: "New words. And more."', $reason);
+    }
+
+    public function test_replacing_a_field_with_sets_is_refused_and_appending_keeps_them(): void
+    {
+        $story = [
+            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Intro.']]],
+            ['type' => 'set', 'attrs' => ['id' => 'abc', 'values' => ['type' => 'quote', 'text' => 'Lovely']]],
+        ];
+        $this->listing('harbour-view', ['story' => $story]);
+
+        $refused = $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('story', 'All new.')]);
+        $this->assertStringContainsString('has 1 set (blocks like images or embeds)', $refused['error']);
+        $this->assertStringContainsString('mode prepend or append', $refused['error']);
+
+        $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('story', 'The end.', ['mode' => 'append'])]);
+
+        $saved = Entry::find('listings-harbour-view')->get('story');
+        $this->assertSame(['paragraph', 'set', 'paragraph'], array_column($saved, 'type'));
+        $this->assertSame('quote', $saved[1]['attrs']['values']['type']);
+        $this->assertSame('Lovely', $saved[1]['attrs']['values']['text']);
+        $this->assertSame("Intro.\n\n[set: quote]\n\nThe end.", BardContent::toText($saved));
+    }
+
+    public function test_the_model_cant_add_sets(): void
+    {
+        $this->assertSame([], BardContent::notAllowed([['type' => 'paragraph']], ['bold']));
+        $this->assertSame(['sets'], BardContent::notAllowed([['type' => 'set']], ['bold']));
+    }
+
+    public function test_save_html_fields_store_html(): void
+    {
+        file_put_contents($this->blueprints.'/collections/listings/listing.yaml', str_replace(
+            'buttons: [h2, bold, italic, anchor, unorderedlist] }',
+            'buttons: [h2, bold, italic, anchor, unorderedlist], save_html: true }',
+            file_get_contents($this->blueprints.'/collections/listings/listing.yaml'),
+        ));
+        $this->listing('harbour-view', ['body' => '<p>Old.</p>']);
+
+        $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', 'New **bold**.', ['mode' => 'append'])]);
+        $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', 'New **bold**.', ['mode' => 'append'])]);
+
+        $this->assertStringContainsString('1 block: "Old." → 2 blocks: "Old. New bold."', $reason);
+        $this->assertSame('<p>Old.</p><p>New <strong>bold</strong>.</p>', Entry::find('listings-harbour-view')->get('body'));
+    }
+
+    public function test_the_change_log_keeps_bard_as_readable_text(): void
+    {
+        $this->setUpChats();
+        $this->listing('harbour-view', ['body' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Old words.']]]]]);
+        $this->lister();
+        $this->modelCalls('update_entry_fields', ['entry' => 'harbour-view', 'fields' => $this->field('body', "## Hi\n\nNew words.")]);
+
+        $thread = $this->terminal('Go', 'lister');
+        $this->terminal('yes', 'lister', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertSame(['body' => 'Old words.'], $record->entries[0]['before']);
+        $this->assertSame(['body' => "## Hi\n\nNew words."], $record->entries[0]['after']);
+    }
+
+    // Assets fields
+
+    public function test_search_assets_finds_files_in_containers_the_person_can_view(): void
+    {
+        $result = $this->tool(SearchAssets::class, ['query' => 'one']);
+
+        $this->assertSame(['assets::listings/one.jpg'], collect($result['assets'])->pluck('id')->all());
+        $this->assertSame(4, $this->tool(SearchAssets::class, ['folder' => 'listings'])['total']);
+        $this->assertSame(0, $this->tool(SearchAssets::class, [], $this->staff('blind', ['access cp', 'use converse assistant']))['total']);
+    }
+
+    public function test_assets_can_be_set_added_and_removed(): void
+    {
+        $this->listing('harbour-view');
+        $set = fn (string $value, string $mode = 'replace') => $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('photos', $value, ['mode' => $mode])]);
+
+        $set('listings/one.jpg, assets::listings/two.jpg');
+        $this->assertSame(['listings/one.jpg', 'listings/two.jpg'], Entry::find('listings-harbour-view')->get('photos'));
+
+        $set('listings/three.jpg', 'append');
+        $this->assertSame(['listings/one.jpg', 'listings/two.jpg', 'listings/three.jpg'], Entry::find('listings-harbour-view')->get('photos'));
+
+        $set('listings/one.jpg', 'remove');
+        $this->assertSame(['listings/two.jpg', 'listings/three.jpg'], Entry::find('listings-harbour-view')->get('photos'));
+
+        $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('hero', 'elsewhere/logo.png')]);
+        $this->assertSame('elsewhere/logo.png', Entry::find('listings-harbour-view')->get('hero'));
+    }
+
+    public function test_the_fields_rules_and_asset_permissions_apply(): void
+    {
+        $this->listing('harbour-view');
+        $try = fn (string $handle, string $value, string $mode = 'replace', $user = null) => $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field($handle, $value, ['mode' => $mode])], $user)['error'] ?? null;
+
+        $this->assertStringContainsString('only takes assets from the listings folder', $try('photos', 'elsewhere/logo.png'));
+        $this->assertStringContainsString('holds at most 3 files', $try('photos', 'listings/one.jpg, listings/two.jpg, listings/three.jpg, listings/four.jpg'));
+        $this->assertStringContainsString('holds at most 1 file', $try('hero', 'listings/one.jpg, listings/two.jpg'));
+        $this->assertStringContainsString('no asset "listings/nope.jpg"', $try('photos', 'listings/nope.jpg'));
+        $this->assertStringContainsString('search_assets', $try('photos', 'listings/one.jpg', 'replace', $this->staff('no-assets', ['access cp', 'use converse assistant', 'view listings entries', 'edit listings entries'])));
+    }
+
+    public function test_alt_text_needs_edit_permission_on_the_asset(): void
+    {
+        $this->listing('harbour-view');
+
+        $refused = $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('photos', 'listings/one.jpg', ['alt' => 'The front porch'])]);
+        $this->assertStringContainsString("doesn't have permission to edit Assets assets", $refused['error']);
+
+        $editor = $this->lister('asset-editor', ['edit assets assets']);
+        $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('photos', 'listings/one.jpg', ['alt' => 'The front porch'])], $editor);
+        $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('photos', 'listings/one.jpg', ['alt' => 'The front porch'])], $editor);
+
+        $this->assertStringContainsString("• Photos: (none) → one.jpg\n• Alt text on one.jpg: (empty) → The front porch", $reason);
+        $this->assertSame('The front porch', Asset::find('assets::listings/one.jpg')->get('alt'));
+    }
+
+    public function test_create_entry_takes_bard_and_assets(): void
+    {
+        $result = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'New Place', 'fields' => [
+            ['handle' => 'price', 'value' => '5'],
+            ['handle' => 'body', 'value' => 'Sunny and **warm**.'],
+            ['handle' => 'photos', 'value' => 'listings/one.jpg'],
+        ]]);
+
+        $entry = Entry::find($result['created']['id']);
+        $this->assertSame('Sunny and warm.', BardContent::toText($entry->get('body')));
+        $this->assertSame(['listings/one.jpg'], $entry->get('photos'));
+    }
+
+    // Uploads from the chat
+
+    private function attach(string $name = 'Front Porch!.png', string $contents = '', string $mime = 'image/png'): Attachment
+    {
+        Storage::fake('converse');
+        Storage::disk('converse')->put('staged/'.$name, $contents ?: base64_decode(self::PNG));
+
+        $attachment = new Attachment(AttachmentType::fromMimeType($mime), $mime, $name, strlen($contents ?: base64_decode(self::PNG)), 'att-1', null, 'converse', 'staged/'.$name);
+
+        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
+
+        return $attachment;
+    }
+
+    public function test_an_attached_image_is_uploaded_and_put_on_the_entry_in_one_approval(): void
+    {
+        $this->attach();
+        $this->listing('harbour-view', ['photos' => ['listings/one.jpg']]);
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+        $arguments = ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos', 'alt' => 'The front porch'];
+
+        $reason = $this->reason(UploadAttachment::class, $arguments, $uploader);
+        $result = $this->tool(UploadAttachment::class, $arguments, $uploader);
+
+        $this->assertStringStartsWith('Upload front-porch!.png (', $reason);
+        $this->assertStringContainsString("to Assets: listings/front-porch!.png\nAdd it to Photos on Harbour View [listings]\nAlt text: The front porch", $reason);
+        $this->assertSame('assets::listings/front-porch!.png', $result['uploaded']['id']);
+        $this->assertTrue(Storage::disk('assets')->exists('listings/front-porch!.png'));
+        $this->assertSame('The front porch', Asset::find('assets::listings/front-porch!.png')->get('alt'));
+        $this->assertSame(['listings/one.jpg', 'listings/front-porch!.png'], Entry::find('listings-harbour-view')->get('photos'));
+    }
+
+    public function test_uploads_need_permission_an_allowed_file_and_a_free_path(): void
+    {
+        $this->listing('harbour-view');
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+
+        $this->attach();
+        $this->assertStringContainsString("doesn't have permission to upload Assets assets", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'])['error']);
+        $this->assertStringContainsString("There's no file [att-9]", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-9', 'container' => 'assets'], $uploader)['error']);
+        $this->attach('one.jpg', 'jpeg bytes', 'image/jpeg');
+        $this->assertStringContainsString('already a file at listings/one.jpg', $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], $uploader)['error']);
+
+        $this->attach('tool.php', '<?php echo 1;', 'text/x-php');
+        $this->assertStringContainsString("won't take tool.php", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'], $uploader)['error']);
+        $this->assertFalse(Storage::disk('assets')->exists('tool.php'));
+    }
+
+    public function test_an_upload_is_in_the_change_log(): void
+    {
+        $this->setUpChats();
+        $this->attach();
+        $this->listing('harbour-view');
+        $this->lister('uploader', ['upload assets assets']);
+        $this->modelCalls('upload_attachment', ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos']);
+
+        $thread = $this->terminal('Go', 'uploader');
+        $this->terminal('yes', 'uploader', $thread);
+
+        $record = ChangeRecord::sole();
+        $entries = collect($record->entries)->keyBy('id');
+        $this->assertSame('approved', $record->outcome);
+        $this->assertSame('listings/front-porch!.png', $entries['assets::listings/front-porch!.png']['after']['path']);
+        $this->assertSame(['photos' => ['listings/front-porch!.png']], $entries['listings-harbour-view']['after']);
+    }
+}

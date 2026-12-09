@@ -37,7 +37,7 @@ class CreateEntry extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Create a new entry in a collection, as a draft. Give its title and any field values (call describe_collection first to see the fields). To make it live, ask afterwards with publish_entries.';
+        return 'Create a new entry in a collection, as a draft. Give its title and any field values (call describe_collection first to see the fields). Rich text (Bard) is written as Markdown; assets are existing files by path (see search_assets). To make it live, ask afterwards with publish_entries.';
     }
 
     protected function approvalReason(Request $request): string
@@ -56,7 +56,10 @@ class CreateEntry extends WriteTool
             return $heading."\n\nThis will be refused: {$plan}";
         }
 
-        $lines = collect($plan['shown'])->map(fn ($value, $handle) => '• '.$this->fieldLabel($plan['collection'], $handle).": {$this->preview($value)}");
+        $blueprint = $plan['collection']->entryBlueprint();
+        $lines = collect($plan['shown'])
+            ->map(fn ($value, $handle) => '• '.$this->fieldLabel($plan['collection'], $handle).': '.(($field = $blueprint->field($handle)) ? $this->describeValue($field, $value) : $this->preview($value)))
+            ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['alt'])}"));
 
         return "Create a draft entry \"{$plan['title']}\" in {$plan['collection']->title()}".(Site::multiEnabled() ? " ({$plan['site']})" : '').":\n"
             .$lines->implode("\n")
@@ -125,6 +128,8 @@ class CreateEntry extends WriteTool
             $entry->updateLastModified($user)->save();
         }
 
+        $this->saveAlts($plan['alts']);
+
         return json_encode([
             'created' => $this->summarize($entry),
             'by' => $this->userName($user),
@@ -135,7 +140,7 @@ class CreateEntry extends WriteTool
     /**
      * Everything needed to create the entry, or why it can't be.
      *
-     * @return array{collection: CollectionContract, site: string, title: string, slug: ?string, values: array<string, mixed>, shown: array<string, mixed>}|string
+     * @return array{alts: array<string, mixed>, collection: CollectionContract, site: string, title: string, slug: ?string, values: array<string, mixed>, shown: array<string, mixed>}|string
      */
     protected function plan(StatamicUser $user, Request $request): array|string
     {
@@ -166,6 +171,9 @@ class CreateEntry extends WriteTool
 
         $values = $collection->autoGeneratesTitles() ? [] : ['title' => $title];
 
+        $options = $this->requestedOptions($request['fields'] ?? []);
+        $alts = [];
+
         foreach ($this->requestedFields($request['fields'] ?? []) as $handle => $value) {
             if ($handle === 'title') {
                 continue;
@@ -175,12 +183,20 @@ class CreateEntry extends WriteTool
                 return $refusal;
             }
 
-            [$parsed, $error] = $this->parseValue($blueprint->field($handle), $value);
+            $field = $blueprint->field($handle);
+            [$parsed, $error, $added] = $this->parseFieldValue($field, $value, $user, 'replace');
 
             if ($error) {
                 return $error;
             }
 
+            [$fieldAlts, $error] = $this->plannedAlts($field, $added, $options[$handle]['alt'] ?? null, $user);
+
+            if ($error) {
+                return $error;
+            }
+
+            $alts += $fieldAlts;
             $values[$handle] = $parsed;
         }
 
@@ -216,6 +232,7 @@ class CreateEntry extends WriteTool
         $shown = collect($values)->except('slug')->all() + ($slug ? ['slug' => $slug] : []);
 
         return [
+            'alts' => $alts,
             'collection' => $collection,
             'site' => $site,
             'title' => $title !== '' ? $title : '(generated title)',
@@ -237,7 +254,8 @@ class CreateEntry extends WriteTool
             'title' => $schema->string()->required()->description('The new entry\'s title.'),
             'fields' => $schema->array()->items($schema->object([
                 'handle' => $schema->string()->required()->description('The field\'s handle, from describe_collection.'),
-                'value' => $schema->string()->required()->description('The value. Numbers and true/false as text; dates as 2026-12-31; several options separated by commas.'),
+                'value' => $schema->string()->required()->description('The value. Numbers and true/false as text; dates as 2026-12-31; several options separated by commas; Bard as Markdown; assets as paths separated by commas.'),
+                'alt' => $schema->string()->description('Assets only: alt text for the files.'),
             ]))->description('Other field values to set.'),
             'slug' => $schema->string()->description('Only if the person asked for a particular slug; otherwise it\'s made from the title.'),
             'site' => $schema->string()->description('On a multisite, the site handle. Defaults to the main site.'),

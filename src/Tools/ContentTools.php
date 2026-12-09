@@ -15,11 +15,13 @@ class ContentTools
     public const TOOLS = [
         DescribeCollection::class,
         ListTerms::class,
+        SearchAssets::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,
         RenameTerm::class,
         TagEntries::class,
+        UploadAttachment::class,
     ];
 
     public static function enabled(): bool

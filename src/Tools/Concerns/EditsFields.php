@@ -2,9 +2,17 @@
 
 namespace Cascadia\StatamicConverse\Tools\Concerns;
 
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
+use Cascadia\StatamicConverse\Support\BardContent;
+use Illuminate\Container\Container;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Statamic\Contracts\Assets\Asset as AssetContract;
+use Statamic\Contracts\Auth\User as StatamicUser;
+use Statamic\Facades\Asset;
+use Statamic\Facades\AssetContainer;
 use Statamic\Fields\Blueprint;
 use Statamic\Fields\Field;
 use Throwable;
@@ -15,15 +23,16 @@ use Throwable;
  * blueprint's own validation (required, types, the field's rules), then
  * process(), so what's saved is what the publish form would have saved.
  *
- * Only simple fieldtypes for now. Bard, replicator, grid, assets, entries
- * and the rest are refused with a plain message.
+ * Simple fieldtypes, Bard (written as Markdown, no sets) and Assets
+ * (existing assets by path or id). Replicator, grid, entries and the rest
+ * are refused with a plain message.
  */
 trait EditsFields
 {
     /** Fieldtypes the assistant may set. */
     public static array $editableTypes = [
         'text', 'textarea', 'markdown', 'integer', 'float', 'toggle', 'date',
-        'select', 'radio', 'button_group', 'checkboxes', 'slug',
+        'select', 'radio', 'button_group', 'checkboxes', 'slug', 'bard', 'assets',
     ];
 
     /** Fields the content tools never set directly (other tools do). */
@@ -47,6 +56,235 @@ trait EditsFields
             ->filter(fn ($pair): bool => is_array($pair) && filled($pair['handle'] ?? null))
             ->mapWithKeys(fn (array $pair): array => [trim((string) $pair['handle']) => $pair['value'] ?? null])
             ->all();
+    }
+
+    /**
+     * Each field's optional "mode" (replace, append, prepend, remove) and
+     * "alt" (alt text for assets being attached).
+     *
+     * @return array<string, array{mode: string, alt: ?string}>
+     */
+    protected function requestedOptions(mixed $fields): array
+    {
+        return collect(is_array($fields) && array_is_list($fields) ? $fields : [])
+            ->filter(fn ($pair): bool => is_array($pair) && filled($pair['handle'] ?? null))
+            ->mapWithKeys(fn (array $pair): array => [trim((string) $pair['handle']) => [
+                'mode' => strtolower(trim((string) ($pair['mode'] ?? 'replace'))) ?: 'replace',
+                'alt' => filled($pair['alt'] ?? null) ? trim((string) $pair['alt']) : null,
+            ]])
+            ->all();
+    }
+
+    /**
+     * A value from the model as the field stores it, for any editable
+     * fieldtype. Bard and Assets need the current value (to append, or to
+     * keep sets) and the user (asset permissions).
+     *
+     * @return array{0: mixed, 1: ?string, 2: list<AssetContract>} Stored value, error, assets newly attached.
+     */
+    protected function parseFieldValue(Field $field, mixed $value, ?StatamicUser $user = null, string $mode = 'replace', mixed $current = null): array
+    {
+        return match ($field->type()) {
+            'bard' => [...$this->parseBard($field, $value, $mode, $current), []],
+            'assets' => $this->parseAssets($field, $value, $mode, $current, $user),
+            default => $mode !== 'replace'
+                ? [null, "\"{$field->display()}\" can only be replaced, so leave out the mode.", []]
+                : [...$this->parseValue($field, $value), []],
+        };
+    }
+
+    /**
+     * Markdown for a Bard field. Replacing is refused when the field has
+     * sets, so they're never lost; append and prepend add text around them.
+     *
+     * @return array{0: mixed, 1: ?string}
+     */
+    protected function parseBard(Field $field, mixed $value, string $mode, mixed $current): array
+    {
+        if (! in_array($mode, ['replace', 'append', 'prepend'], true)) {
+            return [null, "\"{$field->display()}\" can be replaced, or added to with mode append or prepend."];
+        }
+
+        if ($field->get('inline') && $mode !== 'replace') {
+            return [null, "\"{$field->display()}\" is a single line, so it can only be replaced."];
+        }
+
+        $sets = BardContent::hasSets($current) ? collect($current)->where('type', 'set')->count() : 0;
+
+        if ($mode === 'replace' && $sets > 0) {
+            return [null, "\"{$field->display()}\" has {$sets} ".Str::plural('set', $sets).' (blocks like images or embeds) that the assistant can\'t edit yet, so it won\'t replace the whole field. It can add text at the start or end instead (mode prepend or append), or you can edit it in the control panel.'];
+        }
+
+        $markdown = is_string($value) ? trim($value) : (is_scalar($value) ? (string) $value : '');
+
+        if ($markdown === '') {
+            return $mode === 'replace' ? [null, null] : [null, 'Say what to add.'];
+        }
+
+        [$nodes, $error] = BardContent::fromMarkdown($field, $markdown);
+
+        if ($error) {
+            return [null, $error];
+        }
+
+        if ($mode === 'replace') {
+            return [$nodes, null];
+        }
+
+        // HTML saved by "save_html" comes back as nodes; arrays stay as they are, sets included.
+        $existing = is_array($current) ? array_values($current) : ($current ? $field->fieldtype()->preProcess($current) : []);
+
+        return [$mode === 'append' ? [...$existing, ...$nodes] : [...$nodes, ...$existing], null];
+    }
+
+    /**
+     * Existing assets for an Assets field, by path (in the field's
+     * container) or id ("container::path"). Mode replace sets the list,
+     * append adds, remove takes away. The field's container, folder
+     * restriction and max_files apply, and the person must be able to see
+     * the assets in the control panel.
+     *
+     * @return array{0: mixed, 1: ?string, 2: list<AssetContract>}
+     */
+    protected function parseAssets(Field $field, mixed $value, string $mode, mixed $current, ?StatamicUser $user): array
+    {
+        $mode = match ($mode) {
+            'add' => 'append',
+            'set' => 'replace',
+            default => $mode,
+        };
+
+        if (! in_array($mode, ['replace', 'append', 'remove'], true)) {
+            return [null, "\"{$field->display()}\" can be replaced, added to (mode append) or taken from (mode remove).", []];
+        }
+
+        $container = $this->assetContainerFor($field);
+
+        if (! $container) {
+            return [null, "\"{$field->display()}\" has no asset container set up.", []];
+        }
+
+        $references = is_array($value) ? $value : (is_string($value) && str_starts_with(trim($value), '[') ? (array) json_decode($value, true) : explode(',', (string) $value));
+        $references = array_values(array_filter(array_map(fn ($reference) => trim((string) $reference), $references)));
+
+        $folder = trim((string) $field->get('folder'), '/');
+        $assets = [];
+
+        foreach ($references as $reference) {
+            $id = str_contains($reference, '::') ? $reference : "{$container->handle()}::".ltrim($reference, '/');
+            $asset = Asset::find($id);
+
+            if (! $asset || ($user && ! Gate::forUser($user)->allows('view', $asset))) {
+                return [null, "There's no asset \"{$reference}\" in {$container->title()} that ".($user ? $this->userName($user) : 'this person').' can see. Use search_assets to find it.', []];
+            }
+
+            if ($asset->containerHandle() !== $container->handle()) {
+                return [null, "\"{$field->display()}\" only takes assets from {$container->title()}.", []];
+            }
+
+            if ($field->get('restrict') && $folder !== '' && ! Str::startsWith($asset->path(), $folder.'/')) {
+                return [null, "\"{$field->display()}\" only takes assets from the {$folder} folder.", []];
+            }
+
+            $assets[$asset->path()] = $asset;
+        }
+
+        $old = array_values(array_filter((array) $current));
+        $paths = array_keys($assets);
+
+        $new = match ($mode) {
+            'replace' => $paths,
+            'append' => array_values(array_unique([...$old, ...$paths])),
+            'remove' => array_values(array_diff($old, $paths)),
+        };
+
+        $max = (int) $field->get('max_files');
+
+        if ($max > 0 && count($new) > $max) {
+            return [null, "\"{$field->display()}\" holds at most {$max} ".Str::plural('file', $max).'.', []];
+        }
+
+        $added = array_values(array_filter($assets, fn (AssetContract $asset) => ! in_array($asset->path(), $old, true) && $mode !== 'remove'));
+
+        return [$new === [] ? null : $new, null, $added];
+    }
+
+    protected function assetContainerFor(Field $field): ?\Statamic\Contracts\Assets\AssetContainer
+    {
+        $handle = $field->get('container');
+
+        return $handle ? AssetContainer::find($handle) : (AssetContainer::all()->count() === 1 ? AssetContainer::all()->first() : null);
+    }
+
+    /**
+     * Alt text for assets being attached: each asset's container must have
+     * an alt field and the person must be able to edit the asset.
+     *
+     * @param  list<AssetContract>  $assets
+     * @return array{0: array<string, array{asset: AssetContract, alt: string}>, 1: ?string}
+     */
+    protected function plannedAlts(Field $field, array $assets, ?string $alt, StatamicUser $user): array
+    {
+        if ($alt === null) {
+            return [[], null];
+        }
+
+        if ($field->type() !== 'assets') {
+            return [[], "Alt text only goes with an Assets field, not \"{$field->display()}\"."];
+        }
+
+        $alts = [];
+
+        foreach ($assets as $asset) {
+            if (! $asset->container()->blueprint()?->hasField('alt')) {
+                return [[], "{$asset->container()->title()} assets have no alt text field."];
+            }
+
+            if (! Gate::forUser($user)->allows('edit', $asset)) {
+                return [[], "{$this->userName($user)} doesn't have permission to edit {$asset->container()->title()} assets, so the alt text can't be set."];
+            }
+
+            $alts[$asset->id()] = ['asset' => $asset, 'alt' => $alt];
+        }
+
+        return [$alts, null];
+    }
+
+    /**
+     * Write planned alt text and note it in the change log.
+     *
+     * @param  array<string, array{asset: AssetContract, alt: string}>  $alts
+     */
+    protected function saveAlts(array $alts): void
+    {
+        foreach ($alts as $planned) {
+            $asset = $planned['asset'];
+            $before = $asset->get('alt');
+
+            if ($before === $planned['alt']) {
+                continue;
+            }
+
+            $asset->set('alt', $planned['alt'])->save();
+
+            Container::getInstance()->make(ChangeRecorder::class)->note(
+                ['id' => $asset->id(), 'title' => $asset->basename(), 'collection' => $asset->containerHandle()],
+                ['alt' => $before],
+                ['alt' => $planned['alt']],
+            );
+        }
+    }
+
+    /**
+     * A value for an approval card, by fieldtype.
+     */
+    protected function describeValue(Field $field, mixed $value): string
+    {
+        return match ($field->type()) {
+            'bard' => BardContent::summary($value),
+            'assets' => $value === null || $value === [] ? '(none)' : collect((array) $value)->map(fn ($path) => basename((string) $path))->implode(', '),
+            default => $this->preview($value),
+        };
     }
 
     /**
