@@ -112,7 +112,7 @@ trait EditsFields
         $sets = BardContent::hasSets($current) ? collect($current)->where('type', 'set')->count() : 0;
 
         if ($mode === 'replace' && $sets > 0) {
-            return [null, "\"{$field->display()}\" has {$sets} ".Str::plural('set', $sets).' (blocks like images or embeds) that the assistant can\'t edit yet, so it won\'t replace the whole field. It can add text at the start or end instead (mode prepend or append), or you can edit it in the control panel.'];
+            return [null, "\"{$field->display()}\" has {$sets} ".Str::plural('set', $sets).' (blocks like images or embeds), so it won\'t replace the whole field. Add text at the start or end instead (mode prepend or append), or change the sets themselves with the "sets" option.'];
         }
 
         $markdown = is_string($value) ? trim($value) : (is_scalar($value) ? (string) $value : '');

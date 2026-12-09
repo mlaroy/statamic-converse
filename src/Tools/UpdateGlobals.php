@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tools;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Tools\Concerns\EditsBardSets;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesGlobals;
 use Illuminate\Container\Container;
@@ -23,6 +24,7 @@ use Stringable;
  */
 class UpdateGlobals extends WriteTool
 {
+    use EditsBardSets;
     use EditsFields;
     use HandlesGlobals;
 
@@ -33,7 +35,7 @@ class UpdateGlobals extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Change fields on a global set (site-wide settings) for one site: the same field types and modes as update_entry_fields. Call get_globals first for its fields. On a site that inherits from another, the changed fields become that site\'s own values.';
+        return 'Change fields on a global set (site-wide settings) for one site: the same field types and modes as update_entry_fields. Call get_globals first for its fields. Sets inside Bard fields can be changed with "sets", as in update_entry_fields. On a site that inherits from another, the changed fields become that site\'s own values.';
     }
 
     protected function approvalReason(Request $request): string
@@ -52,7 +54,9 @@ class UpdateGlobals extends WriteTool
         }
 
         $count = max(1, count($plan['changes']));
-        $lines = collect($plan['changes'])->map(fn (array $change): string => "• {$change['label']}: {$change['shown_before']}".($change['inherited'] ? ' (inherited)' : '')." → {$change['shown_after']}")
+        $lines = collect($plan['changes'])->flatMap(fn (array $change): array => $change['lines']
+            ? array_map(fn (string $line): string => "• {$change['label']}: {$line}", $change['lines'])
+            : ["• {$change['label']}: {$change['shown_before']}".($change['inherited'] ? ' (inherited)' : '')." → {$change['shown_after']}"])
             ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->preview($alt['alt'])}"));
 
         $variables = $plan['variables'];
@@ -134,7 +138,7 @@ class UpdateGlobals extends WriteTool
 
         $requested = $this->requestedFields($request['fields'] ?? []);
 
-        if ($requested === []) {
+        if ($requested === [] && empty($request['sets'])) {
             return 'Say which fields to change and their new values.';
         }
 
@@ -167,7 +171,24 @@ class UpdateGlobals extends WriteTool
             $values[$handle] = $parsed;
         }
 
-        [$processed, $errors] = $this->validateFields($blueprint, $values, array_keys($requested));
+        // Changes to sets inside Bard fields.
+        $setPlan = $this->planSetOperations($blueprint, $values, $request['sets'] ?? [], $user);
+
+        if (is_string($setPlan)) {
+            return $setPlan;
+        }
+
+        foreach ($setPlan['values'] as $handle => $nodes) {
+            if (array_key_exists($handle, $requested)) {
+                return "Change the text of \"{$blueprint->field($handle)->display()}\" or its sets, not both in one request.";
+            }
+
+            $values[$handle] = $nodes;
+        }
+
+        $changing = [...array_keys($requested), ...array_keys($setPlan['values'])];
+
+        [$processed, $errors] = $this->validateFields($blueprint, $values, $changing);
 
         if ($errors !== []) {
             return 'Those values don\'t fit the blueprint: '.implode(' ', $errors);
@@ -175,7 +196,7 @@ class UpdateGlobals extends WriteTool
 
         $changes = [];
 
-        foreach (array_keys($requested) as $handle) {
+        foreach ($changing as $handle) {
             $before = $stored[$handle] ?? null;
             $after = $processed[$handle] ?? null;
             $inherited = $variables->hasOrigin() && ! array_key_exists($handle, $own);
@@ -191,6 +212,7 @@ class UpdateGlobals extends WriteTool
                 'before' => $before,
                 'after' => $after,
                 'inherited' => $inherited,
+                'lines' => $setPlan['lines'][$handle] ?? null,
                 'shown_before' => $this->describeValue($field, $before),
                 'shown_after' => $this->describeNewValue($field, $after),
             ];
@@ -213,7 +235,18 @@ class UpdateGlobals extends WriteTool
                 'value' => $schema->string()->required()->description('The new value, written as for update_entry_fields; empty to clear.'),
                 'mode' => $schema->string()->enum(['replace', 'append', 'prepend', 'remove'])->description('Leave out to replace. Bard: append or prepend. Assets: append or remove.'),
                 'alt' => $schema->string()->description('Assets only: alt text for the files being added.'),
-            ]))->required()->description('The fields to change.'),
+            ]))->description('The fields to change.'),
+            'sets' => $schema->array()->items($schema->object([
+                'field' => $schema->string()->required()->description('The Bard field\'s handle.'),
+                'action' => $schema->string()->enum(['update', 'add', 'remove', 'move'])->required(),
+                'set_id' => $schema->string()->description('update, remove, move: the set\'s id from get_entry ([set: … id=…]), or "set 2".'),
+                'type' => $schema->string()->description('add: the set type\'s handle.'),
+                'position' => $schema->string()->description('add, move: "start", "end", or "before"/"after" an anchor: "paragraph 2", "heading 1", "block 3", or a set id.'),
+                'values' => $schema->array()->items($schema->object([
+                    'handle' => $schema->string()->required(),
+                    'value' => $schema->string()->required(),
+                ]))->description('update, add: the set\'s field values, written as for fields.'),
+            ]))->description('Changes to sets inside a Bard field, one operation each. Only what you name changes; all other sets and text stay as they are.'),
         ];
     }
 }

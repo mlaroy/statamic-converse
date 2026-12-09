@@ -439,7 +439,7 @@ class ChangeRecorder
     {
         // Bard's ProseMirror nodes are kept as readable text.
         if (BardContent::looksLikeBard($value)) {
-            $value = BardContent::toText($value);
+            $value = BardContent::readable($value);
         }
 
         $json = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR);

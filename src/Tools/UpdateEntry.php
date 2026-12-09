@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Tools\Concerns\EditsBardSets;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -24,6 +25,7 @@ use Stringable;
  */
 class UpdateEntry extends WriteTool
 {
+    use EditsBardSets;
     use EditsFields;
 
     public function name(): string
@@ -33,7 +35,7 @@ class UpdateEntry extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Change one or more fields on one entry: text, textarea, markdown, numbers, toggles, dates, options, slug, title, rich text (Bard, written as Markdown) and assets (existing files by path). Call describe_collection first for the field handles and options. For Bard, mode "append" or "prepend" adds text and keeps everything else; for assets, mode "append" adds files and "remove" takes them off, and "alt" sets their alt text. Replicators, grids and entry links can\'t be changed yet.';
+        return 'Change one or more fields on one entry: text, textarea, markdown, numbers, toggles, dates, options, slug, title, rich text (Bard, written as Markdown) and assets (existing files by path). Call describe_collection first for the field handles and options. For Bard, mode "append" or "prepend" adds text and keeps everything else; for assets, mode "append" adds files and "remove" takes them off, and "alt" sets their alt text. To change sets inside a Bard field (a set\'s values, add, remove or move a set), use "sets" with the ids get_entry shows. Replicators, grids and entry links can\'t be changed yet.';
     }
 
     protected function approvalReason(Request $request): string
@@ -52,7 +54,9 @@ class UpdateEntry extends WriteTool
         }
 
         $count = max(1, count($plan['changes']));
-        $lines = collect($plan['changes'])->map(fn (array $change, string $handle): string => "• {$change['label']}: {$change['shown_before']} → {$change['shown_after']}")
+        $lines = collect($plan['changes'])->flatMap(fn (array $change, string $handle): array => $change['lines']
+            ? array_map(fn (string $line): string => "• {$change['label']}: {$line}", $change['lines'])
+            : ["• {$change['label']}: {$change['shown_before']} → {$change['shown_after']}"])
             ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->preview($alt['asset']->get('alt'))} → {$this->preview($alt['alt'])}"));
 
         return "Change {$count} ".Str::plural('field', $count)." on {$this->label($plan['entry'])}:\n".$lines->implode("\n")
@@ -126,7 +130,7 @@ class UpdateEntry extends WriteTool
 
         $requested = $this->requestedFields($request['fields'] ?? []);
 
-        if ($requested === []) {
+        if ($requested === [] && empty($request['sets'])) {
             return 'Say which fields to change and their new values.';
         }
 
@@ -167,10 +171,27 @@ class UpdateEntry extends WriteTool
             $values[$handle] = $handle === 'slug' && $parsed ? Str::slug((string) $parsed, '-', Site::get($current->locale())?->lang()) : $parsed;
         }
 
+        // Changes to sets inside Bard fields.
+        $setPlan = $this->planSetOperations($blueprint, $values, $request['sets'] ?? [], $user);
+
+        if (is_string($setPlan)) {
+            return $setPlan;
+        }
+
+        foreach ($setPlan['values'] as $handle => $nodes) {
+            if (array_key_exists($handle, $requested)) {
+                return "Change the text of \"{$blueprint->field($handle)->display()}\" or its sets, not both in one request.";
+            }
+
+            $values[$handle] = $nodes;
+        }
+
+        $changing = [...array_keys($requested), ...array_keys($setPlan['values'])];
+
         [$processed, $errors] = $this->validateFields(
             $blueprint,
             $values,
-            array_keys($requested),
+            $changing,
             Entry::updateRules($current->collection(), $current),
             ['id' => (string) $current->id(), 'collection' => $current->collectionHandle(), 'site' => $current->locale()],
         );
@@ -189,7 +210,7 @@ class UpdateEntry extends WriteTool
 
         $changes = [];
 
-        foreach (array_keys($requested) as $handle) {
+        foreach ($changing as $handle) {
             $after = $handle === 'slug' ? $values['slug'] : ($processed[$handle] ?? null);
             $before = $stored[$handle] ?? null;
 
@@ -204,6 +225,7 @@ class UpdateEntry extends WriteTool
                 'before' => $before,
                 'after' => $handle === 'date' ? $values['date'] : $after,
                 'stored' => $after,
+                'lines' => $setPlan['lines'][$handle] ?? null,
                 'shown_before' => $this->describeValue($field, $before),
                 'shown_after' => $this->describeNewValue($field, $handle === 'date' ? $values['date'] : $after),
             ];
@@ -226,7 +248,18 @@ class UpdateEntry extends WriteTool
                 'value' => $schema->string()->required()->description('The new value. Numbers and true/false as text; dates as 2026-12-31; several options separated by commas; Bard as Markdown; assets as paths separated by commas; empty to clear.'),
                 'mode' => $schema->string()->enum(['replace', 'append', 'prepend', 'remove'])->description('Leave out to replace. Bard: append or prepend. Assets: append or remove.'),
                 'alt' => $schema->string()->description('Assets only: alt text for the files being added.'),
-            ]))->required()->description('The fields to change.'),
+            ]))->description('The fields to change.'),
+            'sets' => $schema->array()->items($schema->object([
+                'field' => $schema->string()->required()->description('The Bard field\'s handle.'),
+                'action' => $schema->string()->enum(['update', 'add', 'remove', 'move'])->required(),
+                'set_id' => $schema->string()->description('update, remove, move: the set\'s id from get_entry ([set: … id=…]), or "set 2".'),
+                'type' => $schema->string()->description('add: the set type\'s handle.'),
+                'position' => $schema->string()->description('add, move: "start", "end", or "before"/"after" an anchor: "paragraph 2", "heading 1", "block 3", or a set id.'),
+                'values' => $schema->array()->items($schema->object([
+                    'handle' => $schema->string()->required(),
+                    'value' => $schema->string()->required(),
+                ]))->description('update, add: the set\'s field values, written as for fields.'),
+            ]))->description('Changes to sets inside a Bard field, one operation each. Only what you name changes; all other sets and text stay as they are.'),
         ];
     }
 }

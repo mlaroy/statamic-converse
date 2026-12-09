@@ -40,7 +40,7 @@ tabs:
           - { handle: status, field: { type: select, display: Status, options: { for_sale: 'For sale', sold: Sold } } }
           - { handle: open_house, field: { type: date, display: 'Open house' } }
           - { handle: body, field: { type: bard, display: Body, buttons: [h2, bold, italic, anchor, unorderedlist] } }
-          - { handle: story, field: { type: bard, display: Story, buttons: [h2, bold], sets: { main: { sets: { quote: { display: Quote, fields: [ { handle: text, field: { type: text } } ] } } } } } }
+          - { handle: story, field: { type: bard, display: Story, buttons: [h2, bold], sets: { main: { sets: { quote: { display: Quote, fields: [ { handle: text, field: { type: text } } ] }, callout: { display: Callout, fields: [ { handle: text, field: { type: textarea, display: Text, validate: [required] } }, { handle: style, field: { type: select, display: Style, options: { info: Info, warning: Warning } } }, { handle: more, field: { type: bard, display: More, buttons: [bold] } } ] } } } } } }
           - { handle: extras, field: { type: replicator, display: Extras, sets: { main: { sets: { note: { fields: [ { handle: text, field: { type: text } } ] } } } } } }
           - { handle: photos, field: { type: assets, display: Photos, container: assets, folder: listings, restrict: true, max_files: 3 } }
           - { handle: hero, field: { type: assets, display: Hero, container: assets, max_files: 1 } }
