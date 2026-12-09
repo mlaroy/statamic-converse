@@ -67,16 +67,17 @@ class ChangeLogController
     }
 
     /**
-     * Everyone who asked for or decided on a change, by their latest name.
+     * Everyone who asked for or decided on a change, by name where known.
      *
      * @return list<array{value: string, label: string}>
      */
     protected function userOptions(): array
     {
-        $people = ChangeRecord::query()->whereNotNull('requested_by')->latest('id')->get(['requested_by', 'requested_by_name'])
+        $people = ChangeRecord::query()->whereNotNull('requested_by')->distinct()->get(['requested_by', 'requested_by_name'])
             ->map(fn (ChangeRecord $record): array => [$record->requested_by, $record->requested_by_name])
-            ->concat(ChangeRecord::query()->whereNotNull('decided_by')->latest('id')->get(['decided_by', 'decided_by_name'])
-                ->map(fn (ChangeRecord $record): array => [$record->decided_by, $record->decided_by_name]));
+            ->concat(ChangeRecord::query()->whereNotNull('decided_by')->distinct()->get(['decided_by', 'decided_by_name'])
+                ->map(fn (ChangeRecord $record): array => [$record->decided_by, $record->decided_by_name]))
+            ->sortByDesc(fn (array $person): bool => filled($person[1]));
 
         return $people
             ->unique(0)
