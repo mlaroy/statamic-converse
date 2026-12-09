@@ -1,0 +1,237 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tests\Feature;
+
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
+use Cascadia\StatamicConverse\Support\Edition;
+use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
+use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
+use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\ImportCsv;
+use Cascadia\StatamicConverse\Tools\InspectCsv;
+use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
+use Cascadia\StatamicConverse\Tools\ToolRegistry;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Actions\ListAttachmentsAction;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\Enums\AttachmentType;
+use Statamic\Facades\Entry;
+
+/**
+ * Pro: creating and updating entries from a CSV in the chat.
+ */
+class CsvImportTest extends TestCase
+{
+    use HasListings;
+    use RunsChats;
+
+    protected ?string $edition = 'pro';
+
+    private const CSV = <<<'CSV'
+mls,title,price,status,tags
+A100,Harbour View,525000,sold,Waterfront
+A200,Garden Suite,410000,for_sale,
+A300,City Loft,,for_sale,Downtown
+A400,Bad Option,1,gone,
+A100,Duplicate,2,sold,
+A500,Unchanged,100000,for_sale,
+CSV;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpListings();
+        $this->listing('harbour-view', ['mls' => 'A100', 'status' => 'for_sale']);
+        $this->listing('unchanged', ['mls' => 'A500', 'status' => 'for_sale']);
+        $this->listing('city-loft', ['mls' => 'A300', 'price' => 300000, 'status' => 'sold']);
+        $this->attachCsv(self::CSV);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownListings();
+
+        parent::tearDown();
+    }
+
+    private function attachCsv(string $contents, string $name = 'listings.csv'): void
+    {
+        Storage::fake('converse');
+        Storage::disk('converse')->put('staged/'.$name, $contents);
+        $attachment = new Attachment(AttachmentType::Document, 'text/csv', $name, strlen($contents), 'csv-1', null, 'converse', 'staged/'.$name);
+
+        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
+    }
+
+    private function arguments(array $extra = []): array
+    {
+        return [
+            'attachment_id' => 'csv-1',
+            'collection' => 'listings',
+            'mapping' => [
+                ['column' => 'mls', 'field' => 'mls'],
+                ['column' => 'title', 'field' => 'title'],
+                ['column' => 'price', 'field' => 'price'],
+                ['column' => 'status', 'field' => 'status'],
+                ['column' => 'tags', 'field' => 'tags'],
+            ],
+            'match_by' => 'mls',
+            ...$extra,
+        ];
+    }
+
+    private function editor(array $extra = [])
+    {
+        return $this->lister('importer', $extra);
+    }
+
+    private function preview(array $arguments, $user = null): array
+    {
+        return json_decode($this->as($user ?? $this->editor(), fn () => (new PreviewCsvImport)->handle(new Request($arguments))), true);
+    }
+
+    private function import(array $arguments, $user = null): array
+    {
+        return json_decode($this->as($user ?? $this->editor(), fn () => (new ImportCsv)->handle(new Request($arguments))), true);
+    }
+
+    public function test_inspect_csv_shows_columns_types_and_a_sample_only(): void
+    {
+        $result = json_decode($this->as($this->editor(), fn () => (new InspectCsv)->handle(new Request(['attachment_id' => 'csv-1']))), true);
+
+        $this->assertSame(['mls', 'title', 'price', 'status', 'tags'], $result['columns']);
+        $this->assertSame(6, $result['rows']);
+        $this->assertSame('integer', $result['column_types']['price']);
+        $this->assertCount(5, $result['sample']);
+        $this->assertArrayNotHasKey('_row', $result['sample'][0]);
+    }
+
+    public function test_the_preview_counts_new_updated_unchanged_and_skipped_rows_with_reasons(): void
+    {
+        $preview = $this->preview($this->arguments());
+
+        $this->assertSame(['create' => 1, 'update' => 2, 'unchanged' => 1, 'skipped' => 2], $preview['counts']);
+        $this->assertSame('drafts', $preview['new_entries']);
+        $this->assertSame('Garden Suite', $preview['create'][0]['title']);
+        $this->assertSame(['price' => '100000 → 525000', 'status' => 'for_sale → sold', 'tags' => '(empty) → waterfront'], $preview['update'][0]['changes']);
+        $skipped = collect($preview['skipped'])->pluck('reason', 'row');
+        $this->assertStringContainsString("doesn't have the option \"gone\"", $skipped[5]);
+        $this->assertSame('it has the same mls as row 2', $skipped[6]);
+    }
+
+    public function test_blank_cells_leave_values_alone_unless_asked_to_clear(): void
+    {
+        // City Loft's price cell is blank: kept by default...
+        $kept = collect($this->preview($this->arguments())['update'])->firstWhere('row', 4);
+        $this->assertSame(['status' => 'sold → for_sale', 'tags' => '(empty) → downtown'], $kept['changes']);
+
+        // ...and cleared only when asked (then price is required, so the row is skipped).
+        $cleared = collect($this->preview($this->arguments(['blank_cells' => 'clear']))['skipped'])->firstWhere('row', 4);
+        $this->assertStringContainsString('required', $cleared['reason']);
+    }
+
+    public function test_the_mapping_is_checked_against_the_csv_and_the_blueprint(): void
+    {
+        $bad = fn (array $mapping, string $matchBy = 'mls') => $this->preview([...$this->arguments(), 'mapping' => $mapping, 'match_by' => $matchBy])['error'];
+
+        $this->assertStringContainsString('no column "nope"', $bad([['column' => 'nope', 'field' => 'mls']]));
+        $this->assertStringContainsString('is a replicator field', $bad([['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'extras']]));
+        $this->assertStringContainsString('no field "colour"', $bad([['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'colour']]));
+        $this->assertStringContainsString('Two columns are mapped to "title"', $bad([['column' => 'mls', 'field' => 'title'], ['column' => 'title', 'field' => 'title']], 'title'));
+        $this->assertStringContainsString('match_by must be one of the mapped fields', $bad([['column' => 'title', 'field' => 'title']]));
+    }
+
+    public function test_unknown_terms_skip_the_row(): void
+    {
+        $this->attachCsv("mls,title,price,tags\nA100,Harbour View,1,Beachy\n");
+
+        $preview = $this->preview([...$this->arguments(), 'mapping' => [
+            ['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'title'], ['column' => 'price', 'field' => 'price'], ['column' => 'tags', 'field' => 'tags'],
+        ]]);
+
+        $this->assertStringContainsString('no term "Beachy"', $preview['error']);
+    }
+
+    public function test_import_creates_drafts_updates_mapped_fields_and_reports_skips(): void
+    {
+        $result = $this->import($this->arguments());
+
+        $this->assertCount(1, $result['created']);
+        $this->assertCount(2, $result['updated']);
+        $this->assertSame(1, $result['unchanged']);
+        $this->assertCount(2, $result['skipped']);
+
+        $created = Entry::query()->where('collection', 'listings')->where('slug', 'garden-suite')->first();
+        $this->assertFalse($created->published());
+        $this->assertSame(410000, $created->get('price'));
+        $this->assertSame('A200', $created->get('mls'));
+
+        $updated = Entry::find('listings-harbour-view');
+        $this->assertSame(525000, $updated->get('price'));
+        $this->assertSame(['waterfront'], $updated->get('tags'));
+        $this->assertSame('Harbour View', $updated->get('title'));
+        $this->assertSame(300000, Entry::find('listings-city-loft')->get('price'));
+    }
+
+    public function test_the_card_summarises_the_batch(): void
+    {
+        $reason = $this->as($this->editor(), fn () => (new ImportCsv)->shouldRequestApproval(new Request($this->arguments()))->reason);
+
+        $this->assertStringStartsWith('Update 2 and create 1 entries in Listings from listings.csv; 2 rows skipped; 1 already up to date. New entries are saved as drafts.', $reason);
+        $this->assertStringContainsString('• Row 2: Harbour View [listings]: price 100000 → 525000; status for_sale → sold; tags (empty) → waterfront', $reason);
+        $this->assertStringContainsString('• Row 3: new "Garden Suite"', $reason);
+        $this->assertStringContainsString('• Row 5 skipped:', $reason);
+    }
+
+    public function test_publishing_new_entries_needs_permission(): void
+    {
+        $this->assertStringContainsString("doesn't have permission to publish Listings entries", $this->preview($this->arguments(['publish' => true]))['error']);
+
+        $publisher = $this->editor(['publish listings entries']);
+        $this->import($this->arguments(['publish' => true]), $publisher);
+
+        $this->assertTrue(Entry::query()->where('collection', 'listings')->where('slug', 'garden-suite')->first()->published());
+    }
+
+    public function test_rows_follow_the_persons_permissions(): void
+    {
+        $viewer = $this->staff('viewer', ['access cp', 'use converse assistant', 'view listings entries', 'view tags terms']);
+
+        $preview = $this->preview($this->arguments(), $viewer);
+
+        $this->assertStringContainsString('Nothing to import', $preview['error']);
+        $this->assertStringContainsString("doesn't have permission to edit", $preview['error']);
+    }
+
+    public function test_the_change_log_shows_every_entrys_change(): void
+    {
+        $this->setUpChats();
+        $this->editor();
+        $this->modelCalls('import_csv', $this->arguments());
+
+        $thread = $this->terminal('Import it', 'importer');
+        $this->terminal('yes', 'importer', $thread);
+
+        $record = ChangeRecord::sole();
+        $entries = collect($record->entries)->keyBy('title');
+
+        $this->assertSame('approved', $record->outcome);
+        $this->assertEqualsCanonicalizing(['Garden Suite', 'Harbour View', 'City Loft'], $entries->keys()->all());
+        $this->assertSame(['price' => 100000, 'status' => 'for_sale'], array_intersect_key($entries['Harbour View']['before'], ['price' => 1, 'status' => 1]));
+        $this->assertSame(525000, $entries['Harbour View']['after']['price']);
+        $this->assertSame(410000, $entries['Garden Suite']['after']['price']);
+    }
+
+    public function test_free_sites_get_none_of_it(): void
+    {
+        config(['statamic.editions.addons.'.Edition::PACKAGE => 'free']);
+
+        $classes = app(ToolRegistry::class)->classes();
+
+        $this->assertNotContains(ImportCsv::class, $classes);
+        $this->assertNotContains(InspectCsv::class, $classes);
+        $this->assertNotContains(PreviewCsvImport::class, $classes);
+    }
+}

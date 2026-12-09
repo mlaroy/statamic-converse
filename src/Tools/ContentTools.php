@@ -20,6 +20,8 @@ class ContentTools
         ListChatFiles::class,
         ListGlobals::class,
         GetGlobals::class,
+        InspectCsv::class,
+        PreviewCsvImport::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,
@@ -28,6 +30,7 @@ class ContentTools
         UploadAttachment::class,
         UpdateAsset::class,
         UpdateGlobals::class,
+        ImportCsv::class,
     ];
 
     public static function enabled(): bool

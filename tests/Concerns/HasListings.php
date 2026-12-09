@@ -33,6 +33,7 @@ tabs:
       -
         fields:
           - { handle: title, field: { type: text, required: true, display: Title } }
+          - { handle: mls, field: { type: text, display: 'MLS number' } }
           - { handle: price, field: { type: integer, required: true, display: Price } }
           - { handle: summary, field: { type: textarea, display: Summary } }
           - { handle: featured, field: { type: toggle, display: Featured } }

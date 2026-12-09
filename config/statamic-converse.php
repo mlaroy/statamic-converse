@@ -6,10 +6,13 @@ use Cascadia\StatamicConverse\Tools\CreateTerm;
 use Cascadia\StatamicConverse\Tools\DescribeCollection;
 use Cascadia\StatamicConverse\Tools\GetEntry;
 use Cascadia\StatamicConverse\Tools\GetGlobals;
+use Cascadia\StatamicConverse\Tools\ImportCsv;
+use Cascadia\StatamicConverse\Tools\InspectCsv;
 use Cascadia\StatamicConverse\Tools\ListAssetFolders;
 use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\ListGlobals;
 use Cascadia\StatamicConverse\Tools\ListTerms;
+use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\RenameTerm;
 use Cascadia\StatamicConverse\Tools\SearchAssets;
@@ -155,6 +158,8 @@ return [
         ListChatFiles::class,
         ListGlobals::class,
         GetGlobals::class,
+        InspectCsv::class,
+        PreviewCsvImport::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,
@@ -163,7 +168,15 @@ return [
         UploadAttachment::class,
         UpdateAsset::class,
         UpdateGlobals::class,
+        ImportCsv::class,
     ],
+
+    /*
+    | Pro edition: the most rows a CSV import reads. Bigger files are refused
+    | with a message asking for smaller ones.
+    */
+
+    'csv_max_rows' => (int) env('STATAMIC_CONVERSE_CSV_MAX_ROWS', 500),
 
     /*
     |--------------------------------------------------------------------------
