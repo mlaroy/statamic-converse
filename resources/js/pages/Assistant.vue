@@ -8,6 +8,7 @@ import { Alert, Button, Description, Header, Heading } from '@statamic/cms/ui';
 import { provide } from 'vue';
 import ChatComposer from '../components/converse/ChatComposer.vue';
 import ChatMessage from '../components/converse/ChatMessage.vue';
+import FileDropZone from '../components/converse/FileDropZone.vue';
 
 const props = defineProps<{
     chat: ChatPayload | null;
@@ -39,7 +40,7 @@ provide('converseDiagnoseUrl', props.diagnoseUrl);
         :chat="props.chat"
         v-slot="{ messages, queued, streaming, error, can, approve, reject, decisions, cancel, retry, clearError, composer, waitingSeconds, errorCode }"
     >
-        <div class="flex h-[calc(100vh-8rem)] min-h-[28rem] flex-col">
+        <FileDropZone :composer class="flex h-[calc(100vh-8rem)] min-h-[28rem] flex-col">
             <Header :title="props.title" icon="ai-chat-spark">
                 <Button :href="props.accountsUrl" variant="ghost" text="Linked accounts" />
                 <Button v-if="messages.length" :href="props.newChatUrl" icon="plus" text="New chat" />
@@ -84,6 +85,6 @@ provide('converseDiagnoseUrl', props.diagnoseUrl);
                 </Alert>
                 <ChatComposer :composer :streaming @cancel="cancel()" />
             </footer>
-        </div>
+        </FileDropZone>
     </Chat>
 </template>

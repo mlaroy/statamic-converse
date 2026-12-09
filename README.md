@@ -114,6 +114,7 @@ This add-on works on a normal flat-file Statamic site.
 Things that aren't obvious until they bite:
 
 - **Restart the queue worker after changing `.env`.** A running worker keeps the settings it started with. A common symptom: Slack replies fail with `not_authed` because the worker started before the Slack token was added.
+- **Blueprint changes reach the bot on its next message.** Statamic keeps blueprints in a per-request cache that a queue worker would otherwise hold on to, so the add-on starts each Converse job with a fresh one. You don't need to restart the worker after editing a blueprint. The model may still remember fields from earlier in a long chat, so a new chat is the surest way to see a big change.
 - **Cached config.** If you run `php artisan config:cache` (most deploys do), `.env` changes only apply after `php artisan config:clear` or another `config:cache`.
 - **Each message costs money.** Every reply calls your AI provider on your account. Converse limits each person to 10 messages a minute in the control panel chat by default.
 - **What goes to the AI provider.** The messages people type, plus what the tools return: entry titles, statuses, URLs and field values. Fields hidden in the blueprint, and users' emails and passwords, are never sent. Check your provider's data terms before pointing it at private content.
