@@ -7,6 +7,7 @@ use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Tool;
@@ -27,6 +28,7 @@ class DescribeCollection implements Tool
     use ActsAsStatamicUser;
     use EditsFields;
     use HandlesTerms;
+    use ProOnly;
 
     public function name(): string
     {
@@ -40,6 +42,10 @@ class DescribeCollection implements Tool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

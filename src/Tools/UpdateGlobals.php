@@ -8,6 +8,7 @@ use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsBardSets;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesGlobals;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Tools\Request;
@@ -27,6 +28,7 @@ class UpdateGlobals extends WriteTool
     use EditsBardSets;
     use EditsFields;
     use HandlesGlobals;
+    use ProOnly;
 
     public function name(): string
     {
@@ -85,6 +87,10 @@ class UpdateGlobals extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

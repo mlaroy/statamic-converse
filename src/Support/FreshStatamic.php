@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Support;
 
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\App;
 use Statamic\Facades\Blink;
@@ -31,5 +32,10 @@ class FreshStatamic
     {
         App::forgetInstance(BlinkStore::class);
         Blink::clearResolvedInstance(BlinkStore::class);
+
+        // The change log's in-flight state lives on a singleton too.
+        if (App::getFacadeRoot()->resolved(ChangeRecorder::class)) {
+            App::make(ChangeRecorder::class)->reset();
+        }
     }
 }

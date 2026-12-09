@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\CreateTerm;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
@@ -11,6 +12,8 @@ use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Search;
 use Statamic\Facades\Site;
+use Statamic\Facades\Taxonomy;
+use Statamic\Facades\Term;
 
 /**
  * On multisite, viewing a collection isn't enough: Statamic's entry policy
@@ -100,5 +103,18 @@ class MultisiteReadTest extends TestCase
 
         $this->assertStringContainsString('About [pages, en] id pages-about', $result['error']);
         $this->assertStringContainsString('À propos [pages, fr] id pages-about-fr', $result['error']);
+    }
+
+    public function test_creating_a_term_checks_the_site_on_multisite(): void
+    {
+        config(['statamic.editions.addons.mlaroy/statamic-converse' => 'pro']);
+        Taxonomy::make('topics')->title('Topics')->sites(['en'])->save();
+        $frOnly = $this->staff('fr-editor', ['access cp', 'use converse assistant', 'view topics terms', 'create topics terms', 'access fr site']);
+        $enToo = $this->staff('en-editor', ['access cp', 'use converse assistant', 'view topics terms', 'create topics terms', 'access en site']);
+        $create = fn ($user) => json_decode($this->as($user, fn () => (new CreateTerm)->handle(new Request(['taxonomy' => 'topics', 'title' => 'Boats']))), true);
+
+        $this->assertArrayHasKey('error', $create($frOnly));
+        $this->assertNull(Term::find('topics::boats'));
+        $this->assertArrayNotHasKey('error', $create($enToo));
     }
 }

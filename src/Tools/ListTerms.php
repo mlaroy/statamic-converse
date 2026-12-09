@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tools;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -21,6 +22,7 @@ class ListTerms implements Tool
 {
     use ActsAsStatamicUser;
     use HandlesTerms;
+    use ProOnly;
 
     public const MAX_RESULTS = 100;
 
@@ -36,6 +38,10 @@ class ListTerms implements Tool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

@@ -87,6 +87,10 @@ abstract class WriteTool implements Approvable, Tool
             return null;
         }
 
+        if (method_exists($this, 'proRefusal') && ($pro = $this->proRefusal())) {
+            return $pro;
+        }
+
         $user = Container::getInstance()->make(ActingUser::class)->find();
 
         return $user ? $this->plan($user, $request) : 'No one is signed in as a Statamic user for this chat, so this change can\'t run.';

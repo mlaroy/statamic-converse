@@ -42,6 +42,7 @@ fields:
   - { handle: address, field: { type: textarea, display: Address } }
   - { handle: announcement, field: { type: bard, display: Announcement, buttons: [bold, italic, anchor] } }
   - { handle: logo, field: { type: assets, display: Logo, container: assets, max_files: 1 } }
+  - { handle: api_secret, field: { type: text, display: Secret, visibility: hidden } }
 YAML);
     }
 
@@ -117,6 +118,18 @@ YAML);
         $this->assertTrue($fields['announcement']['assistant_can_set']);
         $this->assertSame('assets', $fields['logo']['type']);
         $this->assertStringContainsString('/globals/site_settings', $result['edit_url']);
+    }
+
+    public function test_get_globals_leaves_out_hidden_fields(): void
+    {
+        $set = GlobalSet::make('site_settings')->title('Site settings');
+        $set->save();
+        $set->makeLocalization('default')->data(['phone' => '555-0100', 'api_secret' => 'shh'])->save();
+
+        $result = $this->tool(GetGlobals::class, ['globals' => 'site_settings'], $this->editor());
+
+        $this->assertArrayNotHasKey('api_secret', $result['values']);
+        $this->assertStringNotContainsString('shh', json_encode($result));
     }
 
     public function test_update_global_fields_changes_simple_bard_and_asset_fields(): void

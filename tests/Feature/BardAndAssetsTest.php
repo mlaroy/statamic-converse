@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Support\BardContent;
+use Cascadia\StatamicConverse\Support\ChatFiles;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
@@ -15,13 +16,17 @@ use Cascadia\StatamicConverse\Tools\SearchAssets;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\LazyCollection;
 use Inertia\Inertia;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
+use Laravel\Converse\User;
 use Statamic\Facades\Asset;
 use Statamic\Facades\Entry;
 
@@ -264,6 +269,32 @@ class BardAndAssetsTest extends TestCase
         $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
 
         return $attachment;
+    }
+
+    public function test_temporary_upload_copies_are_removed_on_every_path(): void
+    {
+        $this->attach();
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+        $before = glob(sys_get_temp_dir().'/converse-upload-*') ?: [];
+
+        // Refused after the copy is made (whatever the container's blueprint says about alt),
+        // then a plain card, then a real upload.
+        $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/', 'alt' => 'x', 'entry' => 'missing', 'field' => 'hero'], $uploader);
+        $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader);
+        $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader);
+
+        $this->assertSame($before, glob(sys_get_temp_dir().'/converse-upload-*') ?: []);
+    }
+
+    public function test_chat_files_know_who_posted_them(): void
+    {
+        $attachment = $this->attach();
+        $thread = new Thread('slack', 'C123', 'test-thread', new User('U1'), directMessage: false);
+        $message = new Message($thread, 'here', new User('U2', 'Pat Poster'), new \DateTimeImmutable);
+        $message->attachments()->push($attachment);
+        $this->mock(ConversationStore::class, fn ($mock) => $mock->shouldReceive('messages')->andReturn(LazyCollection::make([$message])));
+
+        $this->assertSame('Pat Poster', ChatFiles::poster($thread, $attachment));
     }
 
     public function test_an_attached_image_is_uploaded_and_put_on_the_entry_in_one_approval(): void

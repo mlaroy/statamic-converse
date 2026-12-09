@@ -154,6 +154,18 @@ CSV;
         $this->assertStringContainsString('no term "Beachy"', $preview['error']);
     }
 
+    public function test_a_tags_column_needs_a_taxonomy_the_person_can_view(): void
+    {
+        $this->attachCsv("mls,title,price,tags\nA100,Harbour View,1,Waterfront\n");
+        $blind = $this->staff('blind', ['access cp', 'use converse assistant', 'view listings entries', 'edit listings entries', 'create listings entries']);
+
+        $preview = $this->preview([...$this->arguments(), 'mapping' => [
+            ['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'title'], ['column' => 'price', 'field' => 'price'], ['column' => 'tags', 'field' => 'tags'],
+        ]], $blind);
+
+        $this->assertStringContainsString("\"Tags\" uses a taxonomy blind can't view", $preview['error']);
+    }
+
     public function test_import_creates_drafts_updates_mapped_fields_and_reports_skips(): void
     {
         $result = $this->import($this->arguments());

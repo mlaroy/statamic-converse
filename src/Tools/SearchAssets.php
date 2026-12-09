@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Contracts\Tool;
@@ -21,6 +22,7 @@ use Stringable;
 class SearchAssets implements Tool
 {
     use ActsAsStatamicUser;
+    use ProOnly;
 
     public const MAX_RESULTS = 50;
 
@@ -36,6 +38,10 @@ class SearchAssets implements Tool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

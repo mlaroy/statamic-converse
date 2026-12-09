@@ -51,11 +51,14 @@ class ToolRegistry
      */
     public function classes(): array
     {
-        return array_values(array_unique([
+        $classes = array_values(array_unique([
             ...(array) config('statamic-converse.tools', []),
             ...ContentTools::classes(),
             ...array_values($this->tools),
         ]));
+
+        // Pro tools listed by hand stay out on a free site.
+        return ContentTools::enabled() ? $classes : array_values(array_diff($classes, ContentTools::TOOLS));
     }
 
     /**

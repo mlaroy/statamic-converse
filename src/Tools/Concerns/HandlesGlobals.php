@@ -86,8 +86,12 @@ trait HandlesGlobals
         $own = $variables->data()->all();
         $inherited = $variables->hasOrigin() ? array_values(array_diff(array_keys($all), array_keys($own))) : [];
 
+        // Fields hidden in the blueprint aren't sent, as with get_entry.
+        $hidden = $blueprint?->fields()->all()->filter(fn (Field $field): bool => $field->visibility() === 'hidden')->keys()->all() ?? [];
+        $inherited = array_values(array_diff($inherited, $hidden));
+
         $values = collect($all)
-            ->except(['updated_by', 'updated_at'])
+            ->except(['updated_by', 'updated_at', ...$hidden])
             ->map(function ($value, $handle) use ($blueprint) {
                 $field = $blueprint?->field($handle);
 

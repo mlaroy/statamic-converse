@@ -8,6 +8,7 @@ use Cascadia\StatamicConverse\Support\AssetFingerprint;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Support\ChatFiles;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Http\UploadedFile;
@@ -41,6 +42,7 @@ use Throwable;
 class UploadAttachment extends WriteTool
 {
     use EditsFields;
+    use ProOnly;
 
     public function name(): string
     {
@@ -74,6 +76,13 @@ class UploadAttachment extends WriteTool
             'replace' => "Replace the file at {$this->destination($plan['container'], $plan['path'])} with {$plan['filename']} ({$size}). Every page that uses it will show the new file.",
             default => "Upload {$plan['filename']} ({$size}) to {$this->destination($plan['container'], $plan['path'])} (new upload)",
         }];
+
+        // In a shared channel, anyone there may have posted the file.
+        $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+
+        if ($plan['attachment'] && $thread && ! $thread->isDirectMessage()) {
+            $lines[] = 'Posted in this channel by '.(ChatFiles::poster($thread, $plan['attachment']) ?? 'someone the assistant can\'t name').'.';
+        }
 
         if ($plan['entry']) {
             $lines[] = 'Add it to '.$plan['field']->display().' on '.$this->label($plan['entry']).($plan['replaces'] ? ', replacing '.implode(', ', array_map('basename', $plan['replaces'])) : '');
@@ -118,6 +127,10 @@ class UploadAttachment extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

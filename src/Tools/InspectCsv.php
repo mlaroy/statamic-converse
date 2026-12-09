@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Cascadia\StatamicConverse\Tools\Concerns\ReadsChatCsv;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
@@ -17,6 +18,7 @@ use Stringable;
 class InspectCsv implements Tool
 {
     use ActsAsStatamicUser;
+    use ProOnly;
     use ReadsChatCsv;
 
     public const SAMPLE = 5;
@@ -33,6 +35,10 @@ class InspectCsv implements Tool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $this->actingUser();
         } catch (CannotActException $e) {

@@ -65,6 +65,15 @@ class ChangeRecorder
     public function __construct(protected Container $container) {}
 
     /**
+     * Forget tool calls left running (a job that died part way). Each
+     * Converse job on a queue worker starts clean (FreshStatamic).
+     */
+    public function reset(): void
+    {
+        $this->running = [];
+    }
+
+    /**
      * @return array<class-string, string>
      */
     public function subscribe(Dispatcher $events): array
@@ -223,7 +232,11 @@ class ChangeRecorder
 
     public function failed(ToolFailed $event): void
     {
-        $this->finish($event->toolInvocationId, 'The change failed: '.$event->exception->getMessage());
+        // The log is read by other people, so it keeps a plain message; the
+        // details (which can include paths or data) go to the site's log.
+        report($event->exception);
+
+        $this->finish($event->toolInvocationId, 'The change failed because of an error on the site. The details are in the site\'s log.');
     }
 
     public function resolved(ToolApprovalResolved $event): void
@@ -507,7 +520,8 @@ class ChangeRecorder
 
     protected function name(StatamicUser $user): string
     {
-        return (string) ($user->name() ?: $user->email() ?: $user->id());
+        // Never the email: the change log is shown to other people.
+        return (string) ($user->name() ?: 'user '.$user->id());
     }
 
     protected function safely(Closure $callback): void

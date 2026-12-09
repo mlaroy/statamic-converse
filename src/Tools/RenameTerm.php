@@ -6,6 +6,7 @@ use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,7 @@ use Stringable;
 class RenameTerm extends WriteTool
 {
     use HandlesTerms;
+    use ProOnly;
 
     public function name(): string
     {
@@ -69,6 +71,10 @@ class RenameTerm extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

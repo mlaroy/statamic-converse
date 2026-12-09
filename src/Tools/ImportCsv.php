@@ -11,6 +11,7 @@ use Cascadia\StatamicConverse\Support\CsvFile;
 use Cascadia\StatamicConverse\Support\ValueSafety;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Cascadia\StatamicConverse\Tools\Concerns\ReadsChatCsv;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -48,6 +49,7 @@ class ImportCsv extends WriteTool
 {
     use EditsFields;
     use HandlesTerms;
+    use ProOnly;
     use ReadsChatCsv;
 
     /** Rows listed by kind on the card and in a preview. */
@@ -167,6 +169,10 @@ class ImportCsv extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {
@@ -301,7 +307,7 @@ class ImportCsv extends WriteTool
         }
 
         $blueprint = $collection->entryBlueprint();
-        $mapping = $this->mapping($request, $file, $blueprint, $collection);
+        $mapping = $this->mapping($user, $request, $file, $blueprint, $collection);
 
         if (is_string($mapping)) {
             return $mapping;
@@ -414,7 +420,7 @@ class ImportCsv extends WriteTool
      *
      * @return array<string, string>|string column => field handle
      */
-    protected function mapping(Request $request, CsvFile $file, Blueprint $blueprint, CollectionContract $collection): array|string
+    protected function mapping(StatamicUser $user, Request $request, CsvFile $file, Blueprint $blueprint, CollectionContract $collection): array|string
     {
         $mapping = [];
 
@@ -434,7 +440,13 @@ class ImportCsv extends WriteTool
                 return "Two columns are mapped to \"{$field}\".";
             }
 
-            if (! in_array($field, ['id', 'slug'], true) && $blueprint->field($field)?->type() !== 'terms' && ($refusal = $this->fieldRefusal($blueprint, $field))) {
+            $terms = $blueprint->field($field)?->type() === 'terms';
+
+            if (! in_array($field, ['id', 'slug'], true) && ! $terms && ($refusal = $this->fieldRefusal($blueprint, $field))) {
+                return $refusal;
+            }
+
+            if ($terms && ($refusal = $this->termsFieldRefusal($user, $blueprint->field($field)))) {
                 return $refusal;
             }
 

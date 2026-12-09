@@ -25,6 +25,10 @@ class RenameEntry extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if (($request['title'] ?? null) === 'explode') {
+            throw new \RuntimeException('Disk full at /var/secret/path');
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {

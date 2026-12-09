@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tools;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Support\ChatFiles;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
@@ -21,6 +22,7 @@ use Stringable;
 class ListChatFiles implements Tool
 {
     use ActsAsStatamicUser;
+    use ProOnly;
 
     public function name(): string
     {
@@ -34,6 +36,10 @@ class ListChatFiles implements Tool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $this->actingUser();
         } catch (CannotActException $e) {

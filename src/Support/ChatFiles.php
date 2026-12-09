@@ -43,6 +43,29 @@ class ChatFiles
             ->values();
     }
 
+    /**
+     * Who posted a file, by name (or chat id), from the chat's own messages.
+     * Null when it isn't known (the control panel chat has one person).
+     */
+    public static function poster(?Thread $thread, Attachment $file): ?string
+    {
+        if (! $thread) {
+            return null;
+        }
+
+        return rescue(function () use ($thread, $file) {
+            foreach (Container::getInstance()->make(ConversationStore::class)->messages($thread, self::MAX_MESSAGES) as $message) {
+                if (collect($message->attachments())->contains(fn (Attachment $posted) => $posted->reference() === $file->reference())) {
+                    $user = $message->user();
+
+                    return (string) ($user->name() ?: $user->id());
+                }
+            }
+
+            return null;
+        }, null, report: false);
+    }
+
     public static function find(?Thread $thread, string $id): ?Attachment
     {
         return static::in($thread)->first(fn (Attachment $file): bool => $file->reference() === trim($id));

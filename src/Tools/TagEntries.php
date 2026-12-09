@@ -7,6 +7,7 @@ use Cascadia\StatamicConverse\Approvals\SummaryCards;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
@@ -27,6 +28,7 @@ use Stringable;
 class TagEntries extends WriteTool
 {
     use HandlesTerms;
+    use ProOnly;
 
     public function name(): string
     {
@@ -97,6 +99,10 @@ class TagEntries extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {
@@ -232,6 +238,10 @@ class TagEntries extends WriteTool
 
         if (! Gate::forUser($user)->allows('edit', $entry)) {
             return "{$this->userName($user)} can't edit it";
+        }
+
+        if (in_array($field->visibility(), ['hidden', 'computed', 'read_only'], true)) {
+            return "its {$field->display()} field can't be edited in the control panel";
         }
 
         if ($refusal = $this->refusal($user, $entry, ['edit'])) {

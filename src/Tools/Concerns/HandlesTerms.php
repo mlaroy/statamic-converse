@@ -58,6 +58,27 @@ trait HandlesTerms
     }
 
     /**
+     * Why the assistant can't set this terms field, or null: fields the
+     * publish form doesn't let people edit, and taxonomies they can't view.
+     */
+    protected function termsFieldRefusal(StatamicUser $user, Field $field): ?string
+    {
+        if (in_array($field->visibility(), ['hidden', 'computed', 'read_only'], true)) {
+            return "\"{$field->display()}\" can't be edited in the control panel, so the assistant can't change it either.";
+        }
+
+        foreach ($this->fieldTaxonomies($field) as $handle) {
+            $taxonomy = Taxonomy::findByHandle($handle);
+
+            if (! $taxonomy || ! Gate::forUser($user)->allows('view', $taxonomy)) {
+                return "\"{$field->display()}\" uses a taxonomy {$this->userName($user)} can't view.";
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * @return list<string>
      */
     protected function fieldTaxonomies(Field $field): array

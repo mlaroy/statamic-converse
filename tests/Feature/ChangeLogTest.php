@@ -3,11 +3,15 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
+use Cascadia\StatamicConverse\Support\FreshStatamic;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Schema;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
+use Statamic\Facades\User;
 
 /**
  * Pro: every approved or rejected write tool call is recorded once, from
@@ -126,6 +130,44 @@ class ChangeLogTest extends TestCase
         $this->assertSame('approved', $record->outcome);
         $this->assertSame(['title' => 'About'], $record->entries[0]['before']);
         $this->assertSame(['title' => 'About us'], $record->entries[0]['after']);
+    }
+
+    public function test_a_failed_change_keeps_a_plain_message_and_reports_the_details(): void
+    {
+        $this->entry('pages', 'about');
+        $this->editor();
+        $this->modelCalls('RenameEntry', ['entry' => 'about', 'title' => 'explode']);
+        $reported = [];
+        app(ExceptionHandler::class)->reportable(function (\Throwable $e) use (&$reported) {
+            $reported[] = $e->getMessage();
+        });
+
+        $thread = $this->terminal('Rename about', 'editor');
+        $this->terminal('yes', 'editor', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertStringNotContainsString('/var/secret', (string) $record->error);
+        $this->assertStringContainsString("details are in the site's log", (string) $record->error);
+        $this->assertContains('Disk full at /var/secret/path', $reported);
+    }
+
+    public function test_the_change_log_names_people_without_their_email(): void
+    {
+        $user = User::make()->id('nameless')->email('private@example.com');
+        $name = \Closure::bind(fn ($user) => $this->name($user), app(ChangeRecorder::class), ChangeRecorder::class);
+
+        $this->assertSame('user nameless', $name($user));
+    }
+
+    public function test_each_worker_job_starts_without_leftover_running_changes(): void
+    {
+        $recorder = app(ChangeRecorder::class);
+        $running = \Closure::bind(fn (?array $set = null) => $set === null ? $this->running : $this->running = $set, $recorder, $recorder::class);
+        $running(['stale' => ['tool' => 'x', 'arguments' => [], 'entries' => [], 'seen' => []]]);
+
+        FreshStatamic::reset();
+
+        $this->assertSame([], $running());
     }
 
     public function test_a_working_copy_is_recorded_as_one(): void

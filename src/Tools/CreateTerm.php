@@ -6,6 +6,7 @@ use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
@@ -25,6 +26,7 @@ use Stringable;
 class CreateTerm extends WriteTool
 {
     use HandlesTerms;
+    use ProOnly;
 
     public function name(): string
     {
@@ -67,6 +69,10 @@ class CreateTerm extends WriteTool
 
     public function handle(Request $request): Stringable|string
     {
+        if ($pro = $this->proRefusal()) {
+            return json_encode(['error' => $pro]);
+        }
+
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {
@@ -112,7 +118,7 @@ class CreateTerm extends WriteTool
 
         $site = $taxonomy->sites()->first() ?? Site::default()->handle();
 
-        if (! Gate::forUser($user)->allows('create', [TermContract::class, $taxonomy])) {
+        if (! Gate::forUser($user)->allows('create', [TermContract::class, $taxonomy, Site::get($site)])) {
             return "{$this->userName($user)} doesn't have permission to create {$taxonomy->title()} terms in the control panel.";
         }
 

@@ -95,4 +95,15 @@ class CsvFileTest extends TestCase
             }
         }
     }
+
+    public function test_too_many_columns_are_refused_and_duplicate_headers_get_numbers(): void
+    {
+        $file = CsvFile::parse("a,a,a,,b\n1,2,3,4,5\n");
+        $this->assertSame(['a', 'a 2', 'a 3', 'column 4', 'b'], $file->headers);
+
+        $this->expectException(CsvException::class);
+        $this->expectExceptionMessage('Up to 200 are supported');
+
+        CsvFile::parse(implode(',', range(1, 201))."\n".implode(',', range(1, 201))."\n");
+    }
 }

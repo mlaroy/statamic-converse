@@ -16,6 +16,9 @@ class CsvFile
 {
     public const DELIMITERS = [',', ';', "\t", '|'];
 
+    /** More columns than any real import needs; keeps parsing cheap. */
+    public const MAX_COLUMNS = 200;
+
     /**
      * @param  list<string>  $headers
      * @param  list<array<string, string>>  $rows  Keyed by header; each with its line number in "_row".
@@ -182,16 +185,22 @@ class CsvFile
      */
     protected static function headers(array $cells): array
     {
+        if (count($cells) > self::MAX_COLUMNS) {
+            throw new CsvException('The file has '.count($cells).' columns. Up to '.self::MAX_COLUMNS.' are supported, so remove the ones you don\'t need and attach it again.');
+        }
+
         $headers = [];
+        $taken = [];
 
         foreach ($cells as $index => $cell) {
             $header = trim((string) $cell) ?: 'column '.($index + 1);
             $base = $header;
 
-            for ($i = 2; in_array($header, $headers, true); $i++) {
+            for ($i = 2; isset($taken[$header]); $i++) {
                 $header = "{$base} {$i}";
             }
 
+            $taken[$header] = true;
             $headers[] = $header;
         }
 
