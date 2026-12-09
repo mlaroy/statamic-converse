@@ -41,6 +41,7 @@ const props = defineProps<{
     assistantUrl: string;
     indexUrl: string;
     filters: Filters;
+    everyone: boolean;
     userOptions: Option[];
     channelOptions: Option[];
     outcomeOptions: Option[];
@@ -103,11 +104,13 @@ function where(entry: EntryChange): string {
         </Header>
 
         <Description>
-            Every change the assistant asked to make: who asked, where, who approved or rejected it, and what changed.
+            <template v-if="props.everyone">Every change the assistant asked to make: who asked, where, who approved or rejected it, and what changed.</template>
+            <template v-else>The changes you asked the assistant to make: where, whether they were approved, and what changed.</template>
         </Description>
 
         <div class="flex flex-wrap gap-2">
             <Select
+                v-if="props.everyone"
                 class="w-56"
                 clearable
                 placeholder="Anyone"

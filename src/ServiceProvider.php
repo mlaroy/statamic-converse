@@ -205,8 +205,8 @@ class ServiceProvider extends AddonServiceProvider
 
                 if (ChangeLog::enabled()) {
                     Permission::register(Permissions::VIEW_CHANGES)
-                        ->label('View the Converse change log')
-                        ->description('See every change the assistant asked to make, by anyone: who asked, who approved or rejected it, and what changed. Needs "Use the Converse assistant" too.');
+                        ->label('View everyone\'s changes in the Converse change log')
+                        ->description('Everyone who can use the assistant sees their own changes in the change log. This lets someone see everyone\'s: who asked, who approved or rejected it, and what changed.');
                 }
             });
         });

@@ -8,7 +8,7 @@ class Permissions
 {
     public const USE_ASSISTANT = 'use converse assistant';
 
-    /** Pro: see every change the assistant asked to make, by anyone. */
+    /** Pro: see everyone's changes in the change log (everyone sees their own). */
     public const VIEW_CHANGES = 'view converse changes';
 
     /**
@@ -24,8 +24,8 @@ class Permissions
     }
 
     /**
-     * Pro: the change record shows everyone's changes, so it needs the
-     * assistant permission plus its own (super users have both).
+     * Pro: whether the change log shows this person everyone's changes.
+     * It needs the assistant permission plus its own (super users have both).
      */
     public static function canViewChanges(?StatamicUser $user): bool
     {

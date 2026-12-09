@@ -16,6 +16,8 @@ use Statamic\Facades\User;
 /**
  * Pro: CP > Tools > Assistant > Change log. Every change the assistant
  * asked to make, newest first, filtered by user, channel and outcome.
+ * People with "view converse changes" see everyone's; everyone else who
+ * can use the assistant sees only their own.
  */
 class ChangeLogController
 {
@@ -24,15 +26,22 @@ class ChangeLogController
     public function index(Request $request): Response
     {
         abort_unless(ChangeLog::enabled(), 404);
-        abort_unless(Permissions::canViewChanges(User::current()), 403);
+
+        $user = User::current();
+        abort_unless(Permissions::canUseAssistant($user), 403);
+
+        // "view converse changes" (and super users) see everyone's changes;
+        // everyone else who can use the assistant sees their own.
+        $everyone = Permissions::canViewChanges($user);
 
         $filters = [
-            'user' => $this->filter($request, 'user'),
+            'user' => $everyone ? $this->filter($request, 'user') : null,
             'channel' => $this->filter($request, 'channel'),
             'outcome' => $this->filter($request, 'outcome'),
         ];
 
         $page = ChangeRecord::query()
+            ->unless($everyone, fn ($query) => $query->involving((string) $user->id()))
             ->when($filters['user'], fn ($query, $user) => $query->involving($user))
             ->when($filters['channel'], fn ($query, $channel) => $query->where('channel', $channel))
             ->when($filters['outcome'], fn ($query, $outcome) => $query->where('outcome', $outcome))
@@ -45,7 +54,8 @@ class ChangeLogController
             'assistantUrl' => cp_route('converse.assistant'),
             'indexUrl' => cp_route('converse.changes'),
             'filters' => $filters,
-            'userOptions' => $this->userOptions(),
+            'everyone' => $everyone,
+            'userOptions' => $everyone ? $this->userOptions() : [],
             'channelOptions' => ChangeRecord::query()->whereNotNull('channel')->distinct()->orderBy('channel')->pluck('channel')
                 ->map(fn (string $channel): array => ['value' => $channel, 'label' => $this->channel($channel)])->values()->all(),
             'outcomeOptions' => [

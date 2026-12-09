@@ -115,17 +115,41 @@ class ChangeLogPageTest extends TestCase
         $this->page()->assertInertia(fn (AssertableInertia $page) => $page->has('records', 25)->where('previousUrl', null)->where('nextUrl', fn ($url) => str_contains($url, 'page=2')));
     }
 
-    public function test_it_needs_the_assistant_permission_and_its_own(): void
+    public function test_it_needs_the_assistant_permission(): void
     {
         $this->get(cp_route('converse.changes'))->assertRedirect();
 
-        $assistantOnly = $this->staff('assistant-only', ['access cp', 'use converse assistant']);
+        $cpOnly = $this->staff('cp-only', ['access cp']);
         $changesOnly = $this->staff('changes-only', ['access cp', 'view converse changes']);
+
+        $this->actingAs($cpOnly)->get(cp_route('converse.changes'))->assertForbidden();
+        $this->actingAs($changesOnly)->get(cp_route('converse.changes'))->assertForbidden();
+    }
+
+    public function test_editors_see_only_their_own_changes_and_no_person_filter(): void
+    {
+        $this->record(['requested_by' => 'editor', 'decided_by' => 'editor', 'tool' => 'mine']);
+        $this->record(['requested_by' => 'someone', 'decided_by' => 'someone', 'requested_by_name' => 'Someone', 'tool' => 'theirs']);
+        $editor = $this->staff('editor', ['access cp', 'use converse assistant']);
+
+        $this->actingAs($editor)->get(cp_route('converse.changes', ['user' => 'someone']))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('everyone', false)
+                ->where('userOptions', [])
+                ->where('filters.user', null)
+                ->has('records', 1)
+                ->where('records.0.tool', 'Mine'));
+    }
+
+    public function test_the_view_permission_shows_everyones_changes(): void
+    {
+        $this->record(['requested_by' => 'editor', 'decided_by' => 'editor']);
+        $this->record(['requested_by' => 'someone', 'decided_by' => 'someone']);
         $both = $this->staff('both', ['access cp', 'use converse assistant', 'view converse changes']);
 
-        $this->actingAs($assistantOnly)->get(cp_route('converse.changes'))->assertForbidden();
-        $this->actingAs($changesOnly)->get(cp_route('converse.changes'))->assertForbidden();
-        $this->actingAs($both)->get(cp_route('converse.changes'))->assertOk();
+        $this->actingAs($both)->get(cp_route('converse.changes'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('everyone', true)->has('records', 2)->has('userOptions', 2));
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page->where('everyone', true)->has('records', 2));
     }
 
     public function test_the_permission_is_registered(): void
@@ -135,16 +159,13 @@ class ChangeLogPageTest extends TestCase
         $this->assertNotNull(Permission::get('view converse changes'));
     }
 
-    public function test_the_assistant_page_links_to_it_for_people_who_can_see_it(): void
+    public function test_the_assistant_page_links_to_it_for_everyone_who_can_use_the_assistant(): void
     {
         Converse::agent('test-bot', TestAgent::class)->connections(['cp']);
         config(['statamic-converse.bot' => 'test-bot']);
-        $both = $this->staff('both', ['access cp', 'use converse assistant', 'view converse changes']);
         $assistantOnly = $this->staff('assistant-only', ['access cp', 'use converse assistant']);
 
-        $this->actingAs($both)->get(cp_route('converse.assistant'))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('changesUrl', cp_route('converse.changes')));
         $this->actingAs($assistantOnly)->get(cp_route('converse.assistant'))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('changesUrl', null));
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('changesUrl', cp_route('converse.changes')));
     }
 }
