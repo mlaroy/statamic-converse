@@ -152,6 +152,43 @@ class ChangeLogPageTest extends TestCase
         $this->page()->assertInertia(fn (AssertableInertia $page) => $page->where('everyone', true)->has('records', 2));
     }
 
+    public function test_the_view_permission_hides_values_for_content_the_viewer_cant_view(): void
+    {
+        $this->entry('pages', 'about');
+        $this->entry('articles', 'news');
+        $this->record(['requested_by' => 'someone', 'decided_by' => 'someone', 'summary' => 'Change Secret news: Old → New', 'entries' => [
+            ['id' => 'pages-about', 'title' => 'About', 'collection' => 'pages', 'site' => 'default', 'before' => ['title' => 'Old about'], 'after' => ['title' => 'About']],
+            ['id' => 'articles-news', 'title' => 'Secret news', 'collection' => 'articles', 'site' => 'default', 'before' => ['title' => 'Old'], 'after' => ['title' => 'New']],
+            ['id' => 'globals:settings:default', 'title' => 'Settings', 'collection' => null, 'before' => ['phone' => '1'], 'after' => ['phone' => '2']],
+        ]]);
+        $viewer = $this->staff('auditor', ['access cp', 'use converse assistant', 'view converse changes', 'view pages entries']);
+
+        $this->actingAs($viewer)->get(cp_route('converse.changes'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('records.0.tool', 'Publish Entries')
+                ->where('records.0.requestedBy', 'Edie Editor')
+                ->where('records.0.summary', "Part of this change is about content you can't view, so its details are hidden.")
+                ->where('records.0.entries.0.title', 'About')
+                ->where('records.0.entries.0.changes.0.before', 'Old about')
+                ->where('records.0.entries.1.title', "An entry you can't view")
+                ->where('records.0.entries.1.hidden', true)
+                ->where('records.0.entries.1.changes', [])
+                ->where('records.0.entries.2.title', "A global set you can't view")
+                ->where('records.0.entries.2.changes', []));
+    }
+
+    public function test_people_see_the_values_of_their_own_changes(): void
+    {
+        $this->entry('articles', 'news');
+        $this->record(['requested_by' => 'editor', 'entries' => [
+            ['id' => 'articles-news', 'title' => 'News', 'collection' => 'articles', 'site' => 'default', 'before' => ['title' => 'Old'], 'after' => ['title' => 'News']],
+        ]]);
+        $editor = $this->staff('editor', ['access cp', 'use converse assistant']);
+
+        $this->actingAs($editor)->get(cp_route('converse.changes'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.entries.0.title', 'News')->where('records.0.entries.0.hidden', false));
+    }
+
     public function test_the_permission_is_registered(): void
     {
         app(Permissions::class)->boot();

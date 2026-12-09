@@ -16,6 +16,7 @@ type EntryChange = {
     site: string | null;
     editUrl: string | null;
     workingCopy: boolean;
+    hidden?: boolean;
     changes: Change[];
 };
 
@@ -200,7 +201,11 @@ function where(entry: EntryChange): string {
                             <span v-if="entry.workingCopy" class="ms-1 text-xs font-normal text-gray-500 dark:text-gray-400">(saved as a working copy)</span>
                         </h3>
 
-                        <div class="overflow-hidden rounded-lg border border-gray-200 dark:border-white/10">
+                        <p v-if="entry.hidden" class="text-sm text-gray-500 dark:text-gray-400">
+                            You don't have permission to view this, so what changed is hidden.
+                        </p>
+
+                        <div v-else class="overflow-hidden rounded-lg border border-gray-200 dark:border-white/10">
                             <table class="w-full table-fixed text-sm">
                                 <thead class="bg-gray-50 dark:bg-gray-925">
                                     <tr class="text-left text-xs font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">

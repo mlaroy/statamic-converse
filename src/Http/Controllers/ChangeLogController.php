@@ -8,13 +8,20 @@ use Cascadia\StatamicConverse\Permissions;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Statamic\Contracts\Assets\Asset as AssetContract;
+use Statamic\Contracts\Auth\User as StatamicUser;
+use Statamic\Contracts\Entries\Entry as EntryContract;
+use Statamic\Contracts\Globals\Variables;
+use Statamic\Contracts\Taxonomies\Term as TermContract;
 use Statamic\Facades\Asset;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Entry;
 use Statamic\Facades\GlobalSet;
+use Statamic\Facades\Site;
 use Statamic\Facades\Term;
 use Statamic\Facades\User;
 
@@ -70,7 +77,7 @@ class ChangeLogController
                 ['value' => ChangeRecord::REJECTED, 'label' => __('Rejected')],
                 ['value' => ChangeRecord::PENDING, 'label' => __('Waiting or not answered')],
             ],
-            'records' => collect($page->items())->map(fn (ChangeRecord $record): array => $this->present($record))->values()->all(),
+            'records' => collect($page->items())->map(fn (ChangeRecord $record): array => $this->present($record, $user))->values()->all(),
             'previousUrl' => $page->previousPageUrl(),
             'nextUrl' => $page->nextPageUrl(),
         ]);
@@ -107,8 +114,14 @@ class ChangeLogController
     /**
      * @return array<string, mixed>
      */
-    protected function present(ChangeRecord $record): array
+    protected function present(ChangeRecord $record, StatamicUser $viewer): array
     {
+        // Someone else's change: values (and titles) only for content the
+        // viewer can see themselves. Their own requests they saw anyway.
+        $own = (string) $record->requested_by === (string) $viewer->id();
+        $entries = $this->entries(collect($record->entries ?? []), $own ? null : $viewer);
+        $hidden = collect($entries)->contains('hidden', true);
+
         return [
             'id' => $record->id,
             'tool' => Str::headline($record->tool),
@@ -116,10 +129,10 @@ class ChangeLogController
             'outcome' => $this->outcome($record),
             'requestedBy' => $record->requested_by_name ?: $record->requested_by,
             'decidedBy' => $record->decided_by_name ?: $record->decided_by,
-            'summary' => $record->summary,
+            'summary' => $hidden ? __("Part of this change is about content you can't view, so its details are hidden.") : $record->summary,
             'error' => $record->error,
             'planned' => $record->outcome !== ChangeRecord::APPROVED,
-            'entries' => $this->entries(collect($record->entries ?? [])),
+            'entries' => $entries,
             'createdAt' => $record->created_at?->toIso8601String(),
             'decidedAt' => $record->decided_at?->toIso8601String(),
         ];
@@ -143,14 +156,27 @@ class ChangeLogController
      * @param  Collection<int, array<string, mixed>>  $entries
      * @return list<array<string, mixed>>
      */
-    protected function entries(Collection $entries): array
+    protected function entries(Collection $entries, ?StatamicUser $viewer = null): array
     {
-        return $entries->map(function (array $entry): array {
+        return $entries->map(function (array $entry) use ($viewer): array {
             $current = $entry['id'] ? rescue(fn () => $this->findSubject((string) $entry['id']), null, report: false) : null;
             $before = (array) ($entry['before'] ?? []);
             $after = (array) ($entry['after'] ?? []);
 
+            if ($viewer && ! $this->canView($viewer, $current, $entry)) {
+                return [
+                    'title' => __("{$this->kind((string) ($entry['id'] ?? ''))} you can't view"),
+                    'collection' => null,
+                    'site' => null,
+                    'editUrl' => null,
+                    'workingCopy' => false,
+                    'hidden' => true,
+                    'changes' => [],
+                ];
+            }
+
             return [
+                'hidden' => false,
                 'title' => (string) ($entry['title'] ?? ''),
                 'collection' => $entry['collection'] ?? null,
                 'site' => $entry['site'] ?? null,
@@ -163,6 +189,42 @@ class ChangeLogController
                 ])->values()->all(),
             ];
         })->values()->all();
+    }
+
+    /**
+     * Whether the viewer could see this content in the control panel. Rows
+     * whose content is gone (or never had an id, like a create that didn't
+     * run) only show to people who can view the whole collection.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    protected function canView(StatamicUser $viewer, mixed $subject, array $entry): bool
+    {
+        if ($viewer->isSuper()) {
+            return true;
+        }
+
+        $gate = Gate::forUser($viewer);
+
+        return match (true) {
+            $subject instanceof EntryContract, $subject instanceof AssetContract, $subject instanceof TermContract => $gate->allows('view', $subject),
+            $subject instanceof Variables => $gate->allows('edit', $subject->globalSet()) && (! Site::multiEnabled() || $viewer->can('access '.$subject->locale().' site')),
+            $subject === null && filled($entry['collection'] ?? null) && ! str_contains((string) ($entry['id'] ?? ''), '::') && ! str_starts_with((string) ($entry['id'] ?? ''), 'globals:') => $viewer->hasPermission('view '.$entry['collection'].' entries'),
+            default => false,
+        };
+    }
+
+    /**
+     * "An entry", "A global set"... for a row the viewer can't see.
+     */
+    protected function kind(string $id): string
+    {
+        return match (true) {
+            str_starts_with($id, 'globals:') => 'A global set',
+            str_contains($id, '::') && AssetContainer::find(strstr($id, '::', true)) => 'An asset',
+            str_contains($id, '::') => 'A term',
+            default => 'An entry',
+        };
     }
 
     /**
