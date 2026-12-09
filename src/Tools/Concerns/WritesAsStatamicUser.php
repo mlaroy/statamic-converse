@@ -51,7 +51,11 @@ trait WritesAsStatamicUser
      * Optional: tools that don't say still get recorded, with the entries
      * they actually saved once approved.
      *
-     * @return list<array{entry: EntryContract, after: array<string, mixed>}>
+     * For something that isn't an existing entry (a new entry, a term),
+     * describe it instead: ['subject' => [id, title, collection, site],
+     * 'before' => [...], 'after' => [...]].
+     *
+     * @return list<array{entry?: EntryContract, subject?: array<string, mixed>, before?: array<string, mixed>, after: array<string, mixed>}>
      */
     public function plannedChanges(Request $request): array
     {

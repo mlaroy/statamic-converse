@@ -1,0 +1,91 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tools;
+
+use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
+use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
+use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\Gate;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Statamic\Contracts\Entries\Collection as CollectionContract;
+use Statamic\Contracts\Entries\Entry as EntryContract;
+use Statamic\Fields\Field;
+use Stringable;
+
+/**
+ * Pro: what a collection's entries are made of, so the model can fill in
+ * create_entry and update_entry_fields properly: each field's handle,
+ * type, whether it's required, its options, and whether the assistant can
+ * set it.
+ */
+class DescribeCollection implements Tool
+{
+    use ActsAsStatamicUser;
+    use EditsFields;
+    use HandlesTerms;
+
+    public function name(): string
+    {
+        return 'describe_collection';
+    }
+
+    public function description(): Stringable|string
+    {
+        return 'Describe a collection\'s fields (handle, type, required, options, and whether you can set them), its taxonomies and sites. Call this before create_entry or update_entry_fields.';
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        try {
+            $user = $this->actingUser();
+        } catch (CannotActException $e) {
+            return $this->error($e->getMessage());
+        }
+
+        $reference = trim((string) ($request['collection'] ?? ''));
+        $collection = $this->viewableCollections($user)->first(fn (CollectionContract $collection): bool => $collection->handle() === $reference
+            || strcasecmp($collection->title(), $reference) === 0);
+
+        if (! $collection) {
+            return $this->error("There's no collection [{$reference}] that {$this->userName($user)} can view.");
+        }
+
+        $blueprint = $collection->entryBlueprint();
+
+        return json_encode([
+            'handle' => $collection->handle(),
+            'title' => $collection->title(),
+            'can_create' => Gate::forUser($user)->allows('create', [EntryContract::class, $collection]),
+            'dated' => $collection->dated(),
+            'structured' => $collection->hasStructure(),
+            'title_is_generated' => $collection->autoGeneratesTitles(),
+            'uses_revisions' => $collection->revisionsEnabled(),
+            'sites' => $collection->sites()->values()->all(),
+            'taxonomies' => $collection->taxonomies()->map(fn ($taxonomy) => ['handle' => $taxonomy->handle(), 'title' => $taxonomy->title()])->values()->all(),
+            'fields' => $blueprint?->fields()->all()
+                ->reject(fn (Field $field): bool => $field->visibility() === 'hidden')
+                ->map(fn (Field $field): array => array_filter([
+                    'handle' => $field->handle(),
+                    'display' => $field->display(),
+                    'type' => $field->type(),
+                    'required' => $field->isRequired(),
+                    'options' => in_array($field->type(), ['select', 'radio', 'button_group', 'checkboxes'], true) ? $this->optionKeys($field) : null,
+                    'taxonomies' => $field->type() === 'terms' ? $this->fieldTaxonomies($field) : null,
+                    'instructions' => $field->get('instructions'),
+                    'assistant_can_set' => $field->type() === 'terms' ? 'use tag_entries' : $this->fieldRefusal($blueprint, $field->handle()) === null,
+                ], fn ($value) => $value !== null && $value !== ''))
+                ->values()
+                ->all() ?? [],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'collection' => $schema->string()->required()->description('The collection\'s handle or title.'),
+        ];
+    }
+}

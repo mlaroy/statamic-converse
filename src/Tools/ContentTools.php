@@ -1,0 +1,37 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tools;
+
+use Cascadia\StatamicConverse\Support\Edition;
+
+/**
+ * Pro: the content tools. This is the one switch; the ToolRegistry only
+ * hands these out when it says yes, so free sites never see them.
+ * Sites can trim the list with config('statamic-converse.pro_tools').
+ */
+class ContentTools
+{
+    /** @var list<class-string> */
+    public const TOOLS = [
+        DescribeCollection::class,
+        ListTerms::class,
+        CreateEntry::class,
+        UpdateEntry::class,
+        CreateTerm::class,
+        RenameTerm::class,
+        TagEntries::class,
+    ];
+
+    public static function enabled(): bool
+    {
+        return Edition::isPro();
+    }
+
+    /**
+     * @return list<class-string>
+     */
+    public static function classes(): array
+    {
+        return static::enabled() ? array_values((array) config('statamic-converse.pro_tools', static::TOOLS)) : [];
+    }
+}

@@ -188,6 +188,33 @@ class ChangeRecorder
         });
     }
 
+    /**
+     * Note a change the recorder can't see on its own (taxonomy terms, for
+     * example) for the write tool that's running, if any.
+     *
+     * @param  array{id?: ?string, title?: ?string, collection?: ?string, site?: ?string}  $subject
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    public function note(array $subject, array $before, array $after, string $savedAs = 'saved'): void
+    {
+        if ($this->running === []) {
+            return;
+        }
+
+        $this->safely(function () use ($subject, $before, $after, $savedAs) {
+            $key = array_key_last($this->running);
+            $subject = $this->subject($subject);
+
+            $this->running[$key]['entries'][(string) ($subject['id'] ?? spl_object_id((object) $subject))] = [
+                ...$subject,
+                'before' => array_map(fn ($value) => $this->value($value), $before),
+                'after' => array_map(fn ($value) => $this->value($value), $after),
+                'saved_as' => $savedAs,
+            ];
+        });
+    }
+
     public function invoked(ToolInvoked $event): void
     {
         $this->finish($event->toolInvocationId, $this->errorIn($event->result));
@@ -323,8 +350,19 @@ class ChangeRecorder
         $planned = rescue(fn () => $tool->plannedChanges(new Request($pending->arguments, $pending->id)), [], report: true);
 
         return collect($planned)
-            ->filter(fn ($change): bool => is_array($change) && ($change['entry'] ?? null) instanceof EntryContract)
+            ->filter(fn ($change): bool => is_array($change) && (($change['entry'] ?? null) instanceof EntryContract || is_array($change['subject'] ?? null)))
             ->map(function (array $change): array {
+                // Something that isn't an existing entry (a new entry, a term):
+                // the tool describes it and gives both sides itself.
+                if (! ($change['entry'] ?? null) instanceof EntryContract) {
+                    return [
+                        ...$this->subject($change['subject']),
+                        'before' => array_map(fn ($value) => $this->value($value), (array) ($change['before'] ?? [])),
+                        'after' => array_map(fn ($value) => $this->value($value), (array) ($change['after'] ?? [])),
+                        'saved_as' => null,
+                    ];
+                }
+
                 $entry = $change['entry'];
                 $after = (array) ($change['after'] ?? []);
                 $before = collect($after)->mapWithKeys(fn ($value, $key) => [$key => $this->value($this->current($entry, (string) $key))])->all();
@@ -379,6 +417,20 @@ class ChangeRecorder
             'title' => (string) ($entry->get('title') ?? $entry->slug() ?? ''),
             'collection' => $entry->collectionHandle(),
             'site' => $entry->locale(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $subject
+     * @return array{id: ?string, title: string, collection: ?string, site: ?string}
+     */
+    protected function subject(array $subject): array
+    {
+        return [
+            'id' => isset($subject['id']) ? (string) $subject['id'] : null,
+            'title' => (string) ($subject['title'] ?? ''),
+            'collection' => $subject['collection'] ?? null,
+            'site' => $subject['site'] ?? null,
         ];
     }
 

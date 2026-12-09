@@ -9,6 +9,7 @@ use Laravel\Converse\ThreadContext;
 
 /**
  * The tools a site's bot can pick up in one call: the add-on's basic tools,
+ * the Pro content tools (on Pro only, see ContentTools),
  * anything listed in config('statamic-converse.tools'), and anything another
  * package registers from its service provider:
  *
@@ -52,6 +53,7 @@ class ToolRegistry
     {
         return array_values(array_unique([
             ...(array) config('statamic-converse.tools', []),
+            ...ContentTools::classes(),
             ...array_values($this->tools),
         ]));
     }

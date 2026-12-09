@@ -1,10 +1,17 @@
 <?php
 
 use Cascadia\StatamicConverse\Http\Middleware\CanUseConverseAssistant;
+use Cascadia\StatamicConverse\Tools\CreateEntry;
+use Cascadia\StatamicConverse\Tools\CreateTerm;
+use Cascadia\StatamicConverse\Tools\DescribeCollection;
 use Cascadia\StatamicConverse\Tools\GetEntry;
+use Cascadia\StatamicConverse\Tools\ListTerms;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
+use Cascadia\StatamicConverse\Tools\RenameTerm;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
+use Cascadia\StatamicConverse\Tools\TagEntries;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
+use Cascadia\StatamicConverse\Tools\UpdateEntry;
 
 return [
 
@@ -123,6 +130,22 @@ return [
         GetEntry::class,
         PublishEntries::class,
         UnpublishEntries::class,
+    ],
+
+    /*
+    | Pro edition: the content tools (create and edit entries, taxonomy terms,
+    | and two read tools that help the model use them). Only handed out on
+    | Pro. Remove any you don't want the bot to have.
+    */
+
+    'pro_tools' => [
+        DescribeCollection::class,
+        ListTerms::class,
+        CreateEntry::class,
+        UpdateEntry::class,
+        CreateTerm::class,
+        RenameTerm::class,
+        TagEntries::class,
     ],
 
     /*
