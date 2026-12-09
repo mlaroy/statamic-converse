@@ -13,6 +13,7 @@ use Cascadia\StatamicConverse\Tools\ListAssetFolders;
 use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\ListGlobals;
 use Cascadia\StatamicConverse\Tools\ListTerms;
+use Cascadia\StatamicConverse\Tools\LoadTools;
 use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\RenameTerm;
@@ -153,6 +154,7 @@ return [
 
     'pro_tools' => [
         DescribeCollection::class,
+        LoadTools::class,
         ListTerms::class,
         SearchAssets::class,
         ListAssetFolders::class,
