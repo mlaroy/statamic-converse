@@ -5,9 +5,11 @@ namespace Cascadia\StatamicConverse\Http\Controllers;
 use Cascadia\StatamicConverse\ChangeLog\ChangeLog;
 use Cascadia\StatamicConverse\Permissions;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
+use Cascadia\StatamicConverse\Support\ResolvedApprovals;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Laravel\Converse\Drivers\Web\ChatProps;
 use Laravel\Converse\Exceptions\ConverseException;
 use Laravel\Converse\Facades\Converse;
 use Statamic\Facades\User;
@@ -46,6 +48,7 @@ class AssistantController
             'accountsUrl' => cp_route('converse.accounts'),
             'changesUrl' => ChangeLog::enabled() ? cp_route('converse.changes') : null,
             'diagnoseUrl' => cp_route('converse.diagnose'),
+            'resolvedApprovals' => $chat ? ResolvedApprovals::for($chat instanceof ChatProps ? $chat->threadId() : data_get($chat, 'threadId'), (string) config('statamic-converse.connection'), (string) $bot) : [],
         ]);
     }
 }

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Drag files onto the control panel chat to attach them, anywhere in the chat. They go through the same checks as the paperclip (file types, size and how many), with the same messages for files that can't be attached.
+- Answered approvals stay in the chat as a short line where the card was ("Approved: Publish 1 entry on the live website"), with who and when on hover, and they're still there after a reload.
 - The approval card's Details toggle is a Statamic button with a chevron and the control panel's own focus ring, instead of the browser's default disclosure triangle.
 - The add-on now has two editions, free (the default) and Pro. Sites that don't choose one stay on free and behave exactly as in 0.1.2.
 - Pro: a change log. Every approved or rejected change from the assistant is recorded with who asked, the channel, who decided, which entries and their before and after values. A new page under Tools → Assistant lists them, newest first, with filters for person, channel and outcome, behind a new "View the Converse change log" permission. Its table comes with a Pro only migration.

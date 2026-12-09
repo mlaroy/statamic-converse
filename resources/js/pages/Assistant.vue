@@ -5,7 +5,7 @@
 import { Chat, type ChatPayload } from '@laravel/converse-vue';
 import { Head } from '@statamic/cms/inertia';
 import { Alert, Button, Description, Header, Heading } from '@statamic/cms/ui';
-import { provide } from 'vue';
+import { provide, reactive } from 'vue';
 import ChatComposer from '../components/converse/ChatComposer.vue';
 import ChatMessage from '../components/converse/ChatMessage.vue';
 import FileDropZone from '../components/converse/FileDropZone.vue';
@@ -18,9 +18,14 @@ const props = defineProps<{
     accountsUrl: string;
     changesUrl?: string | null;
     diagnoseUrl: string;
+    resolvedApprovals?: Record<string, { reason: string; at: string | null }>;
 }>();
 
 provide('converseDiagnoseUrl', props.diagnoseUrl);
+
+// Answered approvals: from the server (so they survive a reload) and from
+// cards shown in this visit.
+provide('converseResolvedApprovals', reactive({ ...(props.resolvedApprovals ?? {}) }));
 </script>
 
 <template>

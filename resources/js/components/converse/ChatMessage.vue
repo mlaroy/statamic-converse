@@ -11,6 +11,7 @@ import { computed, inject, ref, watch } from 'vue';
 import { Button, Card, Description } from '@statamic/cms/ui';
 import ApprovalCard from './ApprovalCard.vue';
 import MessagePart from './MessagePart.vue';
+import ResolvedApproval from './ResolvedApproval.vue';
 
 const props = defineProps<{
     message: ChatMessage;
@@ -24,6 +25,53 @@ const props = defineProps<{
 defineEmits<{ approve: [id: string]; reject: [id: string]; retry: [] }>();
 
 const groups = computed(() => foldToolCalls(props.message.parts));
+
+// Keep each card's text once it's answered, so the transcript still shows it.
+type Resolved = { reason: string; at: string | null };
+const resolvedApprovals = inject<Record<string, Resolved>>('converseResolvedApprovals', {});
+
+watch(
+    () => props.message.approvals,
+    (approvals) => {
+        for (const approval of approvals) {
+            if (approval.reason && !resolvedApprovals[approval.id]) {
+                resolvedApprovals[approval.id] = { reason: approval.reason.split('\n')[0].replace(/:$/, ''), at: null };
+            }
+        }
+    },
+    { immediate: true },
+);
+
+// Answered during this visit: note when (a reload gets it from the server).
+watch(
+    () => props.message.parts.map((part) => (part.type === 'dynamic-tool' ? `${part.toolCallId}:${part.state}` : '')).join('|'),
+    () => {
+        for (const part of props.message.parts) {
+            if (part.type === 'dynamic-tool' && part.state !== 'awaiting_approval' && resolvedApprovals[part.toolCallId] && !resolvedApprovals[part.toolCallId].at) {
+                resolvedApprovals[part.toolCallId].at = new Date().toISOString();
+            }
+        }
+    },
+    { immediate: true },
+);
+
+const answered = computed(() =>
+    props.message.parts
+        .filter((part) => part.type === 'dynamic-tool' && part.state !== 'awaiting_approval' && resolvedApprovals[part.toolCallId])
+        .filter((part) => !props.message.approvals.some((approval) => approval.id === (part as { toolCallId: string }).toolCallId))
+        .map((part) => {
+            const tool = part as { toolCallId: string; state: string };
+            const resolved = resolvedApprovals[tool.toolCallId];
+            const decision = props.decisions[tool.toolCallId]?.action;
+
+            return {
+                id: tool.toolCallId,
+                approved: decision ? decision === 'approve' : tool.state !== 'denied',
+                reason: resolved.reason,
+                at: resolved.at,
+            };
+        }),
+);
 
 // Converse only reports "An error occurred."; ask the add-on what actually went wrong.
 const diagnoseUrl = inject<string | null>('converseDiagnoseUrl', null);
@@ -102,6 +150,8 @@ watch(
         </div>
 
         <Description v-if="isAwaitingNextPart(message)" class="motion-safe:animate-pulse" text="Thinking…" />
+
+        <ResolvedApproval v-for="item in answered" :key="item.id" :approved="item.approved" :reason="item.reason" :at="item.at" />
 
         <Card v-if="canApprove && message.approvals.length" class="space-y-4">
             <ApprovalCard
