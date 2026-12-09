@@ -39,7 +39,7 @@ onBeforeUnmount(() => {
             class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary not-dark:bg-white/85 dark:bg-gray-900/90"
             aria-hidden="true"
         >
-            <div class="flex flex-col items-center gap-2 not-dark:text-gray-700 dark:text-gray-100">
+            <div class="flex flex-col items-center gap-2 rounded-xl px-5 py-4 shadow-ui-sm not-dark:bg-white not-dark:text-gray-700 dark:bg-gray-850 dark:text-gray-100">
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"

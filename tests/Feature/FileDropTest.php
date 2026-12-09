@@ -27,7 +27,7 @@ class FileDropTest extends TestCase
         $this->assertStringContainsString('pointer-events-none', $zone);
         // Light colours behind not-dark:, so Statamic's own classes can't override dark mode.
         $this->assertStringContainsString('not-dark:bg-white/85 dark:bg-gray-900/90', $zone);
-        $this->assertStringContainsString('not-dark:text-gray-700 dark:text-gray-100', $zone);
+        $this->assertStringContainsString('not-dark:bg-white not-dark:text-gray-700 dark:bg-gray-850 dark:text-gray-100', $zone);
         $this->assertDoesNotMatchRegularExpression('/(?<![:\w-])(bg-white|text-gray-700)\b/', $zone);
     }
 
