@@ -302,7 +302,7 @@ class ChangeRecorder
     /**
      * A write tool call that ran after its approval: fill in its pending
      * record, or start one if the request wasn't seen (say, the site only
-     * just switched to Pro).
+     * just switched to Pro) and something changed.
      */
     protected function finish(string $invocationId, ?string $error): void
     {
@@ -335,6 +335,12 @@ class ChangeRecorder
             if ($record) {
                 $record->update($values);
 
+                return;
+            }
+
+            // No card and nothing changed: a request refused before any card
+            // was shown (the model was told why). That isn't a change.
+            if ($run['entries'] === []) {
                 return;
             }
 

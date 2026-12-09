@@ -170,6 +170,16 @@ class ChangeLogTest extends TestCase
         $this->assertSame([], $running());
     }
 
+    public function test_a_request_refused_without_a_card_isnt_recorded(): void
+    {
+        $this->editor();
+        $this->modelCalls('publish_entries', ['entries' => ['no-such-page']]);
+
+        $this->terminal('Publish no-such-page', 'editor');
+
+        $this->assertSame(0, ChangeRecord::count());
+    }
+
     public function test_a_working_copy_is_recorded_as_one(): void
     {
         config(['statamic.revisions.enabled' => true, 'statamic.revisions.path' => sys_get_temp_dir().'/statamic-converse-revisions', 'statamic-converse.revisions' => 'working_copy']);
@@ -188,19 +198,15 @@ class ChangeLogTest extends TestCase
         $this->assertTrue(Entry::find('pages-about')->hasWorkingCopy());
     }
 
-    public function test_an_approved_change_that_was_refused_records_why_and_changes_nothing(): void
+    public function test_a_change_without_permission_gets_no_card_and_no_record(): void
     {
         $this->entry('pages', 'about', published: false);
         $this->staff('viewer', ['access cp', 'use converse assistant', 'view pages entries']);
         $this->modelCalls('publish_entries', ['entries' => ['about']]);
 
-        $thread = $this->terminal('Publish about', 'viewer');
-        $this->terminal('yes', 'viewer', $thread);
+        $this->terminal('Publish about', 'viewer');
 
-        $record = ChangeRecord::sole();
-        $this->assertSame('approved', $record->outcome);
-        $this->assertStringContainsString("doesn't have permission to edit", $record->error);
-        $this->assertSame([], $record->entries);
+        $this->assertSame(0, ChangeRecord::count());
         $this->assertFalse(Entry::find('pages-about')->published());
     }
 
