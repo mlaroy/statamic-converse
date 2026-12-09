@@ -2,12 +2,14 @@
 
 namespace App\Ai\Agents;
 
+use Cascadia\StatamicConverse\Ai\KeepCsvOnServer;
 use Cascadia\StatamicConverse\Support\AiProvider;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Concerns\RemembersConversations;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasMiddleware;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Promptable;
 use Stringable;
@@ -19,7 +21,7 @@ use Stringable;
  * own; write tools should extend Cascadia\StatamicConverse\Tools\WriteTool.
  */
 #[MaxSteps(8)]
-class SiteAssistant implements Agent, Conversational, HasTools
+class SiteAssistant implements Agent, Conversational, HasMiddleware, HasTools
 {
     use Promptable, RemembersConversations;
 
@@ -56,6 +58,15 @@ class SiteAssistant implements Agent, Conversational, HasTools
         - Every change needs a person to approve it and runs as that person, with their control panel permissions. If a tool refuses, pass on its reason and don't retry.
         - Keep replies short: a line of context, then bullets with links.
         MD;
+    }
+
+    /**
+     * CSVs attached in the chat stay on the server (the import tools read
+     * them there) instead of going to the AI provider whole.
+     */
+    public function middleware(): array
+    {
+        return [new KeepCsvOnServer];
     }
 
     public function tools(): iterable
