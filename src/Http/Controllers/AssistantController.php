@@ -48,7 +48,7 @@ class AssistantController
             'accountsUrl' => cp_route('converse.accounts'),
             'changesUrl' => ChangeLog::enabled() ? cp_route('converse.changes') : null,
             'diagnoseUrl' => cp_route('converse.diagnose'),
-            'resolvedApprovals' => $chat ? ResolvedApprovals::for($chat instanceof ChatProps ? $chat->threadId() : data_get($chat, 'threadId'), (string) config('statamic-converse.connection'), (string) $bot) : [],
+            'resolvedApprovals' => $chat ? ResolvedApprovals::for($chat instanceof ChatProps ? $chat->threadId() : data_get($chat, 'threadId'), (string) config('statamic-converse.connection'), (string) $bot, $request->user(config('statamic.users.guards.cp'))) : [],
         ]);
     }
 }

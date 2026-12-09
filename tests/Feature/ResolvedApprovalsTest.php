@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Support\ResolvedApprovals;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Illuminate\Support\Facades\File;
@@ -9,6 +10,7 @@ use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Converse\Facades\Converse;
+use Laravel\Converse\Models\Thread;
 
 /**
  * An answered approval leaves a short "Approved: …" line in the chat,
@@ -64,6 +66,20 @@ class ResolvedApprovalsTest extends TestCase
         $user = $this->staff('super', super: true);
 
         $this->assertSame('Publish 1 entry on the live website', $this->chat($user, approve: false)['call-1']['reason']);
+    }
+
+    public function test_another_persons_thread_is_never_read(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $owner = $this->staff('owner', super: true);
+        $this->chat($owner, approve: true);
+        $thread = Thread::query()->sole();
+        $threadId = substr($thread->external_id, strrpos($thread->external_id, ':') + 1);
+
+        $someoneElse = $this->staff('someone-else', super: true);
+
+        $this->assertSame([], ResolvedApprovals::for($threadId, 'cp', 'test-bot', $someoneElse));
+        $this->assertNotSame([], ResolvedApprovals::for($threadId, 'cp', 'test-bot', $owner));
     }
 
     public function test_a_new_chat_has_none(): void

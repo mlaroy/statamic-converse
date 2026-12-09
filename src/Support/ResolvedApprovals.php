@@ -2,8 +2,10 @@
 
 namespace Cascadia\StatamicConverse\Support;
 
+use Laravel\Ai\Models\Conversation;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Models\ThreadEvent;
+use Laravel\Converse\Thread;
 use Throwable;
 
 /**
@@ -20,17 +22,22 @@ class ResolvedApprovals
     /**
      * @return array<string, array{reason: string, at: ?string}> Keyed by tool call id.
      */
-    public static function for(?string $threadId, string $connection, string $bot): array
+    public static function for(?string $threadId, string $connection, string $bot, ?object $user): array
     {
-        if (! $threadId) {
+        if (! $threadId || ! $user) {
             return [];
         }
 
         try {
+            // Exactly this person's thread: Converse keys a web chat by its
+            // owner (the signed-in user) and the chat id.
+            $owner = Conversation::participantType($user).':'.Conversation::participantKey($user);
+            $externalId = (new Thread($connection, $owner, $threadId))->externalId();
+
             $thread = ConverseManager::threadModel()::query()
                 ->where('connection', $connection)
                 ->where('bot', $bot)
-                ->where('external_id', 'like', '%:'.str_replace(['%', '_'], ['\%', '\_'], $threadId))
+                ->where('external_id', $externalId)
                 ->first();
 
             if (! $thread) {
