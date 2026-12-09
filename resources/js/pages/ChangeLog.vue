@@ -168,9 +168,9 @@ function where(entry: EntryChange): string {
 
             <div v-if="record.entries.length" class="space-y-4">
                 <Button
+                    class="-ms-2"
                     size="sm"
                     variant="ghost"
-                    inset
                     :icon="open[record.id] ? 'chevron-down' : 'chevron-right'"
                     :aria-expanded="open[record.id] ? 'true' : 'false'"
                     :aria-controls="`change-${record.id}-entries`"
@@ -183,9 +183,9 @@ function where(entry: EntryChange): string {
                 <div
                     v-if="open[record.id]"
                     :id="`change-${record.id}-entries`"
-                    class="ms-2 space-y-4 border-s border-gray-200 ps-4 dark:border-white/10"
+                    class="ms-1 space-y-6 border-s border-gray-200 py-1 ps-4 dark:border-white/10"
                 >
-                    <section v-for="(entry, index) in record.entries" :key="index" class="space-y-2">
+                    <section v-for="(entry, index) in record.entries" :key="index" class="space-y-3">
                         <h3 class="text-sm font-medium text-gray-900 dark:text-gray-100">
                             <a
                                 v-if="entry.editUrl"
@@ -214,7 +214,7 @@ function where(entry: EntryChange): string {
                                             class="px-3 py-2 align-top break-words whitespace-pre-wrap"
                                             :class="record.planned
                                                 ? 'text-gray-900 dark:text-gray-100'
-                                                : 'bg-green-50 font-medium text-gray-900 dark:bg-green-950/40 dark:text-gray-100'"
+                                                : 'font-medium text-gray-900 not-dark:bg-green-50 dark:bg-green-400/10 dark:text-gray-100'"
                                         >{{ change.after ?? '(removed)' }}</td>
                                     </tr>
                                 </tbody>
