@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The add-on now has two editions, free (the default) and Pro. Sites that don't choose one stay on free and behave exactly as in 0.1.2.
+- Pro: a change log. Every approved or rejected change from the assistant is recorded with who asked, the channel, who decided, which entries and their before and after values. A new page under Tools → Assistant lists them, newest first, with filters for person, channel and outcome, behind a new "View the Converse change log" permission. Its table comes with a Pro only migration.
+- Pro: summary approval cards. A request that touches more than 10 entries gets a short summary card in the control panel and in Slack, with counts, anything that will be refused and the first few entries. Pro also raises the publish and unpublish limit from 20 to 100 entries per request.
+- Write tools can describe what they plan to change with `plannedChanges()`, so a rejected change still records which entries it would have touched. The publish tools do.
+
 ## 0.1.2 (2026-12-08)
 
 - Without an API key for the chosen provider, the Assistant page says so before anyone types: super users see which `.env` variable to set, everyone else is told to ask their site administrator.

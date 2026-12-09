@@ -208,7 +208,7 @@ This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicCo
 - **always needs approval.** `shouldRequestApproval()` is final and ignores `withoutApproval()`. You write `approvalReason()`, which is shown on the approval card; say exactly what will change, e.g. `Price: $500,000 → $525,000`.
 - **runs as the person asking.** `actingUser()` returns their Statamic user, or throws `CannotActException` with a reason the bot can pass on.
 - **checks the control panel's own permissions.** `refusal($user, $entry, ['edit', 'publish'])` runs Statamic's entry policies and returns why not, or null.
-- **saves as that person.** `saveAs($entry, $user)` sets `updated_by`.
+- **saves as that person.** `saveAs($entry, $user)` sets `updated_by`. On the Pro edition, it's also how the change lands in the change log with its before and after values. Look entries up with `findEntry()` so the "before" values are the ones the tool started from.
 - **only runs when a person asked.** Write tools aren't offered on turns started by a schedule or `$thread->prompt()`, or in chat app channels (see `STATAMIC_CONVERSE_CHANNELS`). `WriteTool::shouldRegister()` decides; Converse and the registry both check it.
 - **respects revisions.** On collections with revisions, `refusal()` refuses by default. Set `'revisions' => 'working_copy'` in the config and `saveAs()` saves the change as a working copy for review instead. Publishing and unpublishing are always refused on those collections.
 
@@ -220,7 +220,7 @@ If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (imp
 |---|---|
 | `search_entries` | Finds entries by title or slug, in collections the person can view |
 | `get_entry` | One entry's status, links, last change and field values (not fields hidden in the blueprint) |
-| `publish_entries` | Publishes entries, one approval for the batch, all or nothing |
+| `publish_entries` | Publishes entries, one approval for the batch, all or nothing (up to 20 at a time, 100 on Pro) |
 | `unpublish_entries` | Takes entries off the site; nothing is deleted |
 
 There are no delete tools. Remove any of these from `tools` in the config if your bot shouldn't have them.
@@ -302,6 +302,25 @@ The add-on registers the connect page for you. To use your own, call `Converse::
 ## Permission
 
 The add-on registers **"use converse assistant"**, in a "Converse" permission group. A person needs it (and "access cp") to see the chat page, reach the chat endpoints or use any of the tools from any channel. Super users always pass. Everything else comes from their existing permissions: the tools only read the collections they can view and change what they could change in the control panel.
+
+## Pro edition
+
+Converse for Statamic has a free edition and a Pro edition. Everything above is in both. Pro adds:
+
+- **A change log.** Every change the assistant asks to make is recorded: who asked, where (control panel, Slack, terminal...), who approved or rejected it, when, which entries, and the before and after values of what changed. Rejected changes keep what they would have done. Find it under **Tools → Assistant → Change log**, with filters for person, channel and outcome. It needs "Use the Converse assistant" plus a new **"View the Converse change log"** permission (super users have both), because it shows everyone's changes.
+- **Summary approval cards.** When one request touches more than 10 entries, the approval card sums it up ("Publish 40 entries in Listings on the live website."), with counts, anything that will be refused, and the first few entries. The full list is still in the request details. It works the same in the control panel and in Slack, and keeps Slack cards under Slack's size limits. Pro also lets one request publish or unpublish up to 100 entries (free stays at 20).
+
+Your own write tools and tool packs get both for free, as long as they're built on `WriteTool` (or `WritesAsStatamicUser`) and save with `saveAs()`. If a tool also implements `plannedChanges()`, a rejected change records which entries it would have changed.
+
+To switch a site to Pro, buy a license on the Statamic Marketplace and set the edition in `config/statamic/editions.php`:
+
+```php
+'addons' => [
+    'mlaroy/statamic-converse' => 'pro',
+],
+```
+
+Then run `php artisan migrate`, which adds the change log's table (`statamic_converse_changes`). Statamic checks the license itself. Sites that never choose an edition stay on free and work exactly as before, with no extra table.
 
 ## Support
 
