@@ -2,6 +2,8 @@
 
 namespace Cascadia\StatamicConverse\Tools;
 
+use Cascadia\StatamicConverse\Approvals\ApprovalList;
+use Cascadia\StatamicConverse\Approvals\SummaryCards;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Illuminate\Container\Container;
@@ -11,12 +13,13 @@ use Stringable;
 
 /**
  * Publishes entries (one or many). A batch is one approval that names every
- * entry. All or nothing: if any entry can't be found or the user can't
+ * entry; on Pro a big batch gets a summary card (ApprovalList). All or nothing: if any entry can't be found or the user can't
  * publish it, nothing changes. Collections with revisions are refused.
  */
 class PublishEntries extends WriteTool
 {
-    public const MAX_BATCH = 20;
+    /** The free edition's limit; Pro allows more. See SummaryCards::maxBatch(). */
+    public const MAX_BATCH = SummaryCards::FREE_MAX_BATCH;
 
     protected bool $publish = true;
 
@@ -47,21 +50,25 @@ class PublishEntries extends WriteTool
                 ."\n\nNo one is signed in as a Statamic user for this chat, so this change can't run.";
         }
 
-        $lines = $references->map(function (string $reference) use ($user, $from, $to): string {
+        $list = ApprovalList::make($verb, 'on the live website')->heading($heading);
+
+        foreach ($references as $reference) {
             $entry = $this->findEntry($user, $reference);
 
-            if (! $entry) {
-                return $this->matchingEntries($user, $reference)->count() > 1
+            match (true) {
+                ! $entry => $list->add($this->matchingEntries($user, $reference)->count() > 1
                     ? "• {$reference} (matches more than one entry; will be refused)"
-                    : "• {$reference} (not found; will be refused)";
-            }
+                    : "• {$reference} (not found; will be refused)", 'refused'),
+                $entry->published() === $this->publish => $list->add("• {$this->label($entry)} (already {$to})", 'unchanged', $entry->collection()?->title()),
+                default => $list->add("• {$this->label($entry)} ({$from} → {$to})", 'change', $entry->collection()?->title()),
+            };
+        }
 
-            return $entry->published() === $this->publish
-                ? "• {$this->label($entry)} (already {$to})"
-                : "• {$this->label($entry)} ({$from} → {$to})";
-        });
-
-        return $heading."\n".$lines->implode("\n");
+        return $list->render([
+            'change' => ["goes from {$from} to {$to}", "go from {$from} to {$to}"],
+            'unchanged' => ["is already {$to}", "are already {$to}"],
+            'refused' => 'will be refused',
+        ]);
     }
 
     public function plannedChanges(Request $request): array
@@ -89,8 +96,8 @@ class PublishEntries extends WriteTool
             return $this->error('Name at least one entry.');
         }
 
-        if (count($references) > self::MAX_BATCH) {
-            return $this->error('At most '.self::MAX_BATCH.' entries at a time.');
+        if (count($references) > SummaryCards::maxBatch()) {
+            return $this->error('At most '.SummaryCards::maxBatch().' entries at a time.');
         }
 
         try {
