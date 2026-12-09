@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Approvals;
 
+use Cascadia\StatamicConverse\Support\ApprovalText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -34,8 +35,8 @@ class ApprovalList
     /** Refused lines shown in a summary; they always come first. */
     public const MAX_REFUSED = 8;
 
-    /** Slack's limit for the reason field is 2000, label included. */
-    public const MAX_LENGTH = 1900;
+    /** The same limit as every approval reason (Slack's is 2000, label included). */
+    public const MAX_LENGTH = ApprovalText::LIMIT;
 
     public const MAX_LINE_LENGTH = 140;
 
@@ -99,7 +100,7 @@ class ApprovalList
             }
         }
 
-        return Str::limit($text, self::MAX_LENGTH - 1, '…');
+        return ApprovalText::fit($text, self::MAX_LENGTH);
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Approvals\ApprovalList;
+use Cascadia\StatamicConverse\Support\ApprovalText;
 use Cascadia\StatamicConverse\Support\Edition;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
@@ -157,16 +158,19 @@ class SummaryCardsTest extends TestCase
         $this->assertNotEmpty($blocks);
     }
 
-    public function test_without_a_summary_a_long_list_can_break_a_slack_card(): void
+    public function test_a_long_free_list_is_shortened_by_the_same_length_rule(): void
     {
-        // Why the summary matters: Slack refuses a reason over 2000 characters.
+        // Free sites don't get a summary; ApprovalText (0.1.3) shortens the list instead.
         $lines = ApprovalList::make('Publish')->heading('Publish 20 entries on the live website:');
 
         foreach (range(1, 20) as $i) {
             $lines->add('• '.str_repeat('Long title ', 10)."{$i} [listings] (draft → published)", 'change', 'Listings');
         }
 
-        $this->expectExceptionMessage('2000 character limit');
-        $this->slack($lines->render(), []);
+        $reason = ApprovalText::fit($lines->render());
+
+        $this->assertSame(ApprovalList::MAX_LENGTH, ApprovalText::LIMIT);
+        $this->assertLessThanOrEqual(ApprovalList::MAX_LENGTH, mb_strlen($reason));
+        $this->assertNotEmpty($this->slack($reason, [])['blocks']);
     }
 }

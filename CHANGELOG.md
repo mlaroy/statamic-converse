@@ -7,6 +7,10 @@
 - Pro: summary approval cards. A request that touches more than 10 entries gets a short summary card in the control panel and in Slack, with counts, anything that will be refused and the first few entries. Pro also raises the publish and unpublish limit from 20 to 100 entries per request.
 - Write tools can describe what they plan to change with `plannedChanges()`, so a rejected change still records which entries it would have touched. The publish tools do.
 
+## 0.1.3 (2026-12-09)
+
+- Long approval messages are shortened to fit every chat app. Slack refuses a card over 2000 characters, so a big batch with long titles never reached Slack. The list of entries now ends with "…and N more" when it would be too long; the first and last lines are kept.
+
 ## 0.1.2 (2026-12-08)
 
 - Without an API key for the chosen provider, the Assistant page says so before anyone types: super users see which `.env` variable to set, everyone else is told to ask their site administrator.

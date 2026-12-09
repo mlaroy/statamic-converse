@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\ApprovalText;
 use Cascadia\StatamicConverse\Tools\Concerns\WritesAsStatamicUser;
 use Illuminate\Container\Container;
 use Laravel\Ai\Approvals\Approval;
@@ -26,7 +27,7 @@ abstract class WriteTool implements Approvable, Tool
 
     final public function shouldRequestApproval(Request $request): ?Approval
     {
-        return Approval::required($this->approvalReason($request));
+        return Approval::required(ApprovalText::fit($this->approvalReason($request)));
     }
 
     public function shouldRegister(Thread $thread): bool
