@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.3 (unreleased)
+## 0.1.3 (2026-12-09)
 
 - Long approval messages are shortened to fit every chat app. Slack refuses a card over 2000 characters, so a big batch with long titles never reached Slack. The list of entries now ends with "…and N more" when it would be too long; the first and last lines are kept.
 
