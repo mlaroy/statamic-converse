@@ -77,7 +77,9 @@ class ResolvedApprovalsTest extends TestCase
         $message = File::get(__DIR__.'/../../resources/js/components/converse/ChatMessage.vue');
         $line = File::get(__DIR__.'/../../resources/js/components/converse/ResolvedApproval.vue');
 
-        $this->assertStringContainsString('<ResolvedApproval v-for="item in answered"', $message);
+        // Right after the tool call's chip, inside the same loop, before the text that follows.
+        $this->assertMatchesRegularExpression('/<template v-for="\(group, index\) in groups"[^>]*>\s*<MessagePart[\s\S]*?\/>\s*<!--[^>]*-->\s*<ResolvedApproval\s+v-for="item in answeredIn\(group\.parts\)"[\s\S]*?<\/template>/', $message);
+        $this->assertSame(1, substr_count($message, '<ResolvedApproval'));
         $this->assertStringContainsString("inject<Record<string, Resolved>>('converseResolvedApprovals'", $message);
         $this->assertStringContainsString("{{ approved ? 'Approved' : 'Rejected' }}:", $line);
         $this->assertStringContainsString(':title="title"', $line);

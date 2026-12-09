@@ -55,8 +55,9 @@ watch(
     { immediate: true },
 );
 
-const answered = computed(() =>
-    props.message.parts
+// The answered approvals among a group's tool calls, shown right after its chip.
+function answeredIn(parts: ChatMessage['parts']) {
+    return parts
         .filter((part) => part.type === 'dynamic-tool' && part.state !== 'awaiting_approval' && resolvedApprovals[part.toolCallId])
         .filter((part) => !props.message.approvals.some((approval) => approval.id === (part as { toolCallId: string }).toolCallId))
         .map((part) => {
@@ -70,8 +71,8 @@ const answered = computed(() =>
                 reason: resolved.reason,
                 at: resolved.at,
             };
-        }),
-);
+        });
+}
 
 // Converse only reports "An error occurred."; ask the add-on what actually went wrong.
 const diagnoseUrl = inject<string | null>('converseDiagnoseUrl', null);
@@ -124,15 +125,23 @@ watch(
     </article>
 
     <article v-else class="flex min-w-0 flex-col gap-3 text-sm">
-        <MessagePart
-            v-for="(group, index) in groups"
-            :key="index"
-            :part="group.part"
-            :calls="group.parts"
-            :streaming="
-                message.status === 'streaming' && index === groups.length - 1
-            "
-        />
+        <template v-for="(group, index) in groups" :key="index">
+            <MessagePart
+                :part="group.part"
+                :calls="group.parts"
+                :streaming="
+                    message.status === 'streaming' && index === groups.length - 1
+                "
+            />
+            <!-- Where the approval card was: after its tool call, before the reply that follows. -->
+            <ResolvedApproval
+                v-for="item in answeredIn(group.parts)"
+                :key="item.id"
+                :approved="item.approved"
+                :reason="item.reason"
+                :at="item.at"
+            />
+        </template>
 
         <div v-if="message.citations.length" class="flex flex-wrap gap-1.5">
             <a
@@ -150,8 +159,6 @@ watch(
         </div>
 
         <Description v-if="isAwaitingNextPart(message)" class="motion-safe:animate-pulse" text="Thinking…" />
-
-        <ResolvedApproval v-for="item in answered" :key="item.id" :approved="item.approved" :reason="item.reason" :at="item.at" />
 
         <Card v-if="canApprove && message.approvals.length" class="space-y-4">
             <ApprovalCard
