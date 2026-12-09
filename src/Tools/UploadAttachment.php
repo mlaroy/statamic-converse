@@ -51,7 +51,7 @@ class UploadAttachment extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. It compares the file\'s content with the library: an identical file with the same name is reused instead of uploaded again, and anything else already there comes back as a question to ask the person. If the person didn\'t say which folder and the container has folders, ask them first (list_asset_folders). Alt text is optional; write a short, plain description for images.';
+        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. It compares the file\'s content with the library: an identical file with the same name is reused instead of uploaded again, and anything else already there comes back as a question to ask the person. If the person didn\'t say which folder, call it first without one anyway: it reuses an identical file, or replies that a folder is needed. Only then ask the person which folder (list_asset_folders), so they\'re never asked about a file that\'s already there. Alt text is optional; write a short, plain description for images.';
     }
 
     protected function approvalReason(Request $request): string
