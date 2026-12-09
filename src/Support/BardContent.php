@@ -169,6 +169,88 @@ class BardContent
     }
 
     /**
+     * Text for the model to read, with each set in place and its values:
+     *
+     *     [set: callout "Callout" id=abc123]
+     *     text: Lovely
+     *     [/set]
+     *
+     * Simple values are shown whole (long ones shortened); nested content is
+     * summarised (rich text as its first words, lists as a count).
+     *
+     * @param  array<int, mixed>|string|null  $value
+     */
+    public static function readable(array|string|null $value, ?Field $field = null): string
+    {
+        if (! is_array($value)) {
+            return static::toText($value);
+        }
+
+        $names = $field ? static::setNames($field) : [];
+        $blocks = [];
+
+        foreach ($value as $node) {
+            if (! is_array($node) || ($node['type'] ?? null) !== 'set') {
+                $blocks[] = static::block($node);
+
+                continue;
+            }
+
+            $values = (array) ($node['attrs']['values'] ?? []);
+            $type = (string) ($values['type'] ?? 'set');
+            $name = $names[$type] ?? null;
+            $lines = ['[set: '.$type.($name ? " \"{$name}\"" : '').(isset($node['attrs']['id']) ? ' id='.$node['attrs']['id'] : '').((($node['attrs']['enabled'] ?? true) === false) ? ' (hidden)' : '').']'];
+
+            foreach ($values as $key => $setValue) {
+                if ($key !== 'type') {
+                    $lines[] = "{$key}: ".static::setValue($setValue);
+                }
+            }
+
+            $lines[] = '[/set]';
+            $blocks[] = implode("\n", $lines);
+        }
+
+        return trim(implode("\n\n", array_filter($blocks, fn ($block) => $block !== '')));
+    }
+
+    /**
+     * A set's handles and display names, from the field's config (grouped,
+     * as Statamic 4+ saves them, or flat).
+     *
+     * @return array<string, string>
+     */
+    public static function setNames(Field $field): array
+    {
+        $names = [];
+
+        foreach ((array) $field->get('sets', []) as $handle => $config) {
+            if (is_array($config) && isset($config['sets']) && is_array($config['sets'])) {
+                foreach ($config['sets'] as $setHandle => $set) {
+                    $names[(string) $setHandle] = (string) ($set['display'] ?? Str::headline((string) $setHandle));
+                }
+            } elseif (is_array($config)) {
+                $names[(string) $handle] = (string) ($config['display'] ?? Str::headline((string) $handle));
+            }
+        }
+
+        return $names;
+    }
+
+    protected static function setValue(mixed $value): string
+    {
+        return match (true) {
+            $value === null || $value === '' || $value === [] => '(empty)',
+            is_bool($value) => $value ? 'true' : 'false',
+            is_scalar($value) => Str::limit(preg_replace('/\s+/', ' ', (string) $value), 300, '…'),
+            static::looksLikeBard($value) => 'rich text, '.static::summary($value, 120),
+            is_array($value) && array_is_list($value) && collect($value)->every(fn ($item) => is_scalar($item)) => Str::limit(implode(', ', $value), 300, '…'),
+            is_array($value) && array_is_list($value) => count($value).' '.Str::plural('item', count($value)),
+            default => Str::limit((string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 200, '…'),
+        };
+    }
+
+    /**
      * For an approval card: "3 paragraphs: “The first 200 characters…”".
      */
     public static function summary(array|string|null $value, int $length = 200): string

@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tools;
 
+use Cascadia\StatamicConverse\Support\BardContent;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
@@ -49,7 +50,7 @@ class GetEntry implements Tool
             return $this->error($this->missingEntry($user, $reference, $request['collection'] ?? null));
         }
 
-        $data = json_encode($entry->data()->except(['title', 'updated_by', 'updated_at', ...$this->hiddenFields($entry)])->all(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $data = json_encode($this->readableData($entry), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $truncated = mb_strlen($data) > self::MAX_DATA_LENGTH;
 
         return json_encode([
@@ -65,6 +66,30 @@ class GetEntry implements Tool
             'data_truncated' => $truncated,
             'fields' => $this->blueprintFields($entry),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * The entry's values. On Pro, rich text (Bard) comes as readable text
+     * that shows each set in place with its type, name and values; free
+     * sites get the stored value, as before.
+     *
+     * @return array<string, mixed>
+     */
+    protected function readableData(EntryContract $entry): array
+    {
+        $blueprint = $entry->blueprint();
+        $readable = ContentTools::enabled();
+
+        return $entry->data()
+            ->except(['title', 'updated_by', 'updated_at', ...$this->hiddenFields($entry)])
+            ->map(function ($value, $handle) use ($blueprint, $readable) {
+                $field = $blueprint?->field($handle);
+
+                return $readable && $field && $field->type() === 'bard' && (is_array($value) || is_string($value))
+                    ? BardContent::readable($value, $field)
+                    : $value;
+            })
+            ->all();
     }
 
     /**
