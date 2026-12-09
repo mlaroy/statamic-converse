@@ -62,13 +62,15 @@ class SearchEntries implements Tool
         $status = (string) ($request['status'] ?? 'any');
         $limit = max(1, min(self::MAX_RESULTS, (int) ($request['limit'] ?? 10)));
 
-        $entries = $this->candidates($user, $collections->values()->all(), $query)
+        [$found, $searchedWith] = $this->candidates($user, $collections->values()->all(), $query);
+
+        $entries = $found
             ->filter(fn (EntryContract $entry): bool => match ($status) {
                 'published' => $entry->published(),
                 'draft' => ! $entry->published(),
                 default => true,
             })
-            ->when($this->usesIndex($query) === false, fn ($entries) => $entries
+            ->when($searchedWith !== 'index', fn ($entries) => $entries
                 ->sortByDesc(fn (EntryContract $entry) => $entry->lastModified()?->timestamp ?? 0))
             ->values();
 
@@ -76,7 +78,11 @@ class SearchEntries implements Tool
             'total' => $entries->count(),
             'entries' => $entries->take($limit)->map(fn (EntryContract $entry) => $this->summarize($entry))->all(),
             'collections_searched' => $collections->values()->all(),
-            'searched_with' => $this->usesIndex($query) ? 'search index: '.config('statamic-converse.search_index') : 'titles and slugs',
+            'searched_with' => match ($searchedWith) {
+                'index' => 'search index: '.config('statamic-converse.search_index'),
+                'fallback' => 'titles and slugs (a direct match, because the search index found nothing; it may be out of date)',
+                default => 'titles and slugs',
+            },
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
@@ -87,15 +93,18 @@ class SearchEntries implements Tool
      * first), otherwise matches titles and slugs. Each entry also goes through
      * Statamic's entry policy, which covers sites on multisite.
      *
+     * When the index finds nothing (or fails), titles and slugs are matched
+     * directly instead, since an index can be out of date.
+     *
      * @param  array<int, string>  $collections
-     * @return Collection<int, EntryContract>
+     * @return array{0: Collection<int, EntryContract>, 1: 'index'|'fallback'|'direct'}
      */
-    protected function candidates(StatamicUser $user, array $collections, string $query)
+    protected function candidates(StatamicUser $user, array $collections, string $query): array
     {
         $canView = fn (EntryContract $entry): bool => Gate::forUser($user)->allows('view', $entry);
 
         if ($this->usesIndex($query)) {
-            return Search::index(config('statamic-converse.search_index'))
+            $found = rescue(fn () => Search::index(config('statamic-converse.search_index'))
                 ->ensureExists()
                 ->search($query)
                 ->get()
@@ -103,9 +112,24 @@ class SearchEntries implements Tool
                 ->filter(fn ($item): bool => $item instanceof EntryContract
                     && in_array($item->collectionHandle(), $collections, true)
                     && $canView($item))
-                ->values();
+                ->values(), collect(), report: true);
+
+            if ($found->isNotEmpty()) {
+                return [$found, 'index'];
+            }
+
+            return [$this->direct($collections, $query, $canView), 'fallback'];
         }
 
+        return [$this->direct($collections, $query, $canView), 'direct'];
+    }
+
+    /**
+     * @param  array<int, string>  $collections
+     * @return Collection<int, EntryContract>
+     */
+    protected function direct(array $collections, string $query, \Closure $canView)
+    {
         return Entry::query()
             ->whereIn('collection', $collections)
             ->get()
