@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Http\Controllers;
 
+use Cascadia\StatamicConverse\ChangeLog\ChangeLog;
 use Cascadia\StatamicConverse\Permissions;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Illuminate\Http\Request;
@@ -43,6 +44,7 @@ class AssistantController
             'title' => __(config('statamic-converse.nav_label', 'Assistant')),
             'newChatUrl' => cp_route('converse.assistant', ['new' => 1]),
             'accountsUrl' => cp_route('converse.accounts'),
+            'changesUrl' => ChangeLog::enabled() && Permissions::canViewChanges(User::current()) ? cp_route('converse.changes') : null,
             'diagnoseUrl' => cp_route('converse.diagnose'),
         ]);
     }

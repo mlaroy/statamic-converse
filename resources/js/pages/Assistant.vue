@@ -15,6 +15,7 @@ const props = defineProps<{
     title: string;
     newChatUrl: string;
     accountsUrl: string;
+    changesUrl?: string | null;
     diagnoseUrl: string;
 }>();
 
@@ -26,6 +27,7 @@ provide('converseDiagnoseUrl', props.diagnoseUrl);
 
     <div v-if="!props.chat" class="mx-auto max-w-3xl space-y-4">
         <Header :title="props.title" icon="ai-chat-spark">
+            <Button v-if="props.changesUrl" :href="props.changesUrl" variant="ghost" text="Change log" />
             <Button :href="props.accountsUrl" variant="ghost" text="Linked accounts" />
         </Header>
         <!-- Alert's text prop is rendered as HTML; the slot keeps the message plain text. -->
@@ -41,6 +43,7 @@ provide('converseDiagnoseUrl', props.diagnoseUrl);
     >
         <div class="flex h-[calc(100vh-8rem)] min-h-[28rem] flex-col">
             <Header :title="props.title" icon="ai-chat-spark">
+                <Button v-if="props.changesUrl" :href="props.changesUrl" variant="ghost" text="Change log" />
                 <Button :href="props.accountsUrl" variant="ghost" text="Linked accounts" />
                 <Button v-if="messages.length" :href="props.newChatUrl" icon="plus" text="New chat" />
             </Header>
