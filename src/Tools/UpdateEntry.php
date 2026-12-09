@@ -134,7 +134,7 @@ class UpdateEntry extends WriteTool
             return 'Say which fields to change and their new values.';
         }
 
-        $current = $entry->revisionsEnabled() && $entry->hasWorkingCopy() ? $entry->fromWorkingCopy() : $entry;
+        $current = $this->editable($entry);
         $blueprint = $current->blueprint();
         $dated = $current->collection()->dated();
 

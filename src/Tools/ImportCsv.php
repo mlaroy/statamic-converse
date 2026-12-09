@@ -12,6 +12,7 @@ use Cascadia\StatamicConverse\Tools\Concerns\HandlesTerms;
 use Cascadia\StatamicConverse\Tools\Concerns\ReadsChatCsv;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Tools\Request;
 use Statamic\Contracts\Auth\User as StatamicUser;
@@ -145,7 +146,7 @@ class ImportCsv extends WriteTool
             'new_entries' => $plan['publish'] ? 'published' : 'drafts',
             'create' => $list('create', fn ($row) => ['row' => $row['row'], 'title' => $row['title'], 'values' => collect($row['values'])->map(fn ($value, $handle) => $this->describeValue($plan['blueprint']->field($handle) ?? new Field($handle, []), $value))->all()]),
             'update' => $list('update', fn ($row) => ['row' => $row['row'], 'entry' => $this->label($row['entry']), 'changes' => collect($row['changes'])->mapWithKeys(fn ($change) => [$change['label'] => "{$change['shown_before']} → {$change['shown_after']}"])->all()]),
-            'skipped' => $rows->where('status', 'skipped')->take(50)->map(fn ($row) => ['row' => $row['row'], 'reason' => $row['reason']])->values()->all(),
+            'skipped' => $rows->where('status', 'skipped')->take(50)->map(fn ($row) => array_filter(['row' => $row['row'], 'key' => $row['key'] ?? null, 'title' => $row['title'] ?? null, 'reason' => $row['reason']], fn ($v) => $v !== null && $v !== ''))->values()->all(),
         ];
     }
 
@@ -307,35 +308,22 @@ class ImportCsv extends WriteTool
         $plannedSlugs = [];
         $rows = [];
 
+        $columns = array_keys($mapping, $matchBy, true);
+        $titleColumn = array_search('title', $mapping, true);
+
         foreach ($file->rows as $cells) {
             $number = (int) $cells['_row'];
-            $columns = array_keys($mapping, $matchBy, true);
-            $key = $this->normaliseKey((string) ($cells[$columns[0]] ?? ''), $matchBy);
+            $raw = trim((string) ($cells[$columns[0]] ?? ''));
+            $key = $this->normaliseKey($raw, $matchBy);
+            $row = $this->matchRow($user, $number, $key, $matchBy, $cells, $mapping, $index, $seen, $updateExisting, $create, $clear, $collection, $blueprint, $site, $plannedSlugs);
 
-            if ($key === '') {
-                $rows[] = $this->skipped($number, "it has no {$matchBy}");
-
-                continue;
+            // Skipped rows say which row they are, from the CSV itself.
+            if ($row['status'] === 'skipped') {
+                $row['key'] = $raw;
+                $row['title'] = $titleColumn !== false ? trim((string) ($cells[$titleColumn] ?? '')) : null;
             }
 
-            if (isset($seen[$key])) {
-                $rows[] = $this->skipped($number, "it has the same {$matchBy} as row {$seen[$key]}");
-
-                continue;
-            }
-
-            $seen[$key] = $number;
-            $matches = $index->get($key, collect());
-
-            if ($matches->count() > 1) {
-                $rows[] = $this->skipped($number, "{$matches->count()} entries have that {$matchBy}");
-
-                continue;
-            }
-
-            $rows[] = $matches->isNotEmpty()
-                ? ($updateExisting ? $this->updateRow($user, $number, $cells, $mapping, $matches->first(), $clear) : $this->skipped($number, 'it matches an existing entry and updating is off'))
-                : ($create ? $this->createRow($user, $number, $cells, $mapping, $collection, $blueprint, $site, $plannedSlugs) : $this->skipped($number, 'no entry matches it and creating is off'));
+            $rows[] = $row;
         }
 
         if (collect($rows)->whereIn('status', ['create', 'update'])->isEmpty()) {
@@ -353,6 +341,45 @@ class ImportCsv extends WriteTool
             'publish' => $publish,
             'rows' => $rows,
         ];
+    }
+
+    /**
+     * What happens to one row. Entries the person can't view are never
+     * updated or named, but still count as taken, so no duplicate is made.
+     *
+     * @param  array<string, string>  $cells
+     * @param  array<string, string>  $mapping
+     * @param  Collection<string, Collection<int, EntryContract>>  $index
+     * @param  array<string, int>  $seen
+     * @param  array<string, true>  $plannedSlugs
+     * @return array<string, mixed>
+     */
+    protected function matchRow(StatamicUser $user, int $number, string $key, string $matchBy, array $cells, array $mapping, $index, array &$seen, bool $updateExisting, bool $create, bool $clear, CollectionContract $collection, Blueprint $blueprint, string $site, array &$plannedSlugs): array
+    {
+        if ($key === '') {
+            return $this->skipped($number, "it has no {$matchBy}");
+        }
+
+        if (isset($seen[$key])) {
+            return $this->skipped($number, "it has the same {$matchBy} as row {$seen[$key]}");
+        }
+
+        $seen[$key] = $number;
+        $matches = $index->get($key, collect());
+
+        if ($matches->contains(fn (EntryContract $entry) => ! Gate::forUser($user)->allows('view', $entry))) {
+            return $this->skipped($number, 'it matches an entry you can\'t view');
+        }
+
+        if ($matches->count() > 1) {
+            return $this->skipped($number, "more than one entry has that {$matchBy}");
+        }
+
+        if ($matches->isNotEmpty()) {
+            return $updateExisting ? $this->updateRow($user, $number, $cells, $mapping, $matches->first(), $clear) : $this->skipped($number, 'it matches an existing entry and updating is off');
+        }
+
+        return $create ? $this->createRow($user, $number, $cells, $mapping, $collection, $blueprint, $site, $plannedSlugs) : $this->skipped($number, 'no entry matches it and creating is off');
     }
 
     /**
@@ -400,6 +427,8 @@ class ImportCsv extends WriteTool
         if ($refusal = $this->refusal($user, $entry, ['edit'])) {
             return $this->skipped($number, rtrim($refusal, '.'));
         }
+
+        $entry = $this->editable($entry);
 
         $blueprint = $entry->blueprint();
         $dated = $entry->collection()->dated();
@@ -632,7 +661,7 @@ class ImportCsv extends WriteTool
         return match ($row['status']) {
             'update' => "• Row {$row['row']}: {$this->label($row['entry'])}: ".collect($row['changes'])->map(fn ($change) => "{$change['label']}: {$change['shown_before']} → {$change['shown_after']}")->implode('; '),
             'create' => "• Row {$row['row']}: new \"{$row['title']}\"",
-            default => "• Row {$row['row']} skipped: {$row['reason']}",
+            default => "• Row {$row['row']}".(! empty($row['key']) ? " ({$row['key']})" : '')." skipped: {$row['reason']}",
         };
     }
 

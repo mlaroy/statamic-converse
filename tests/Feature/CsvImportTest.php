@@ -182,7 +182,7 @@ CSV;
         $this->assertStringStartsWith('Update 2 and create 1 entries in Listings from listings.csv; 2 rows skipped; 1 already up to date. New entries are saved as drafts.', $reason);
         $this->assertStringContainsString('• Row 2: Harbour View [listings]: Price: 100000 → 525000; Status: For sale → Sold; Tags: (none) → Waterfront', $reason);
         $this->assertStringContainsString('• Row 3: new "Garden Suite"', $reason);
-        $this->assertStringContainsString('• Row 5 skipped:', $reason);
+        $this->assertStringContainsString('• Row 5 (A400) skipped:', $reason);
     }
 
     public function test_publishing_new_entries_needs_permission(): void

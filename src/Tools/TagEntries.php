@@ -213,6 +213,8 @@ class TagEntries extends WriteTool
             return rtrim($refusal, '.');
         }
 
+        $entry = $this->editable($entry);
+
         $multi = count($this->fieldTaxonomies($field)) > 1;
         $value = fn (TermContract $term) => $multi ? "{$taxonomy->handle()}::{$term->slug()}" : $term->slug();
 

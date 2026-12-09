@@ -60,6 +60,8 @@ class PublishEntries extends WriteTool
                     ? "• {$reference} (matches more than one entry; will be refused)"
                     : "• {$reference} (not found; will be refused)", 'refused'),
                 $entry->published() === $this->publish => $list->add("• {$this->label($entry)} (already {$to})", 'unchanged', $entry->collection()?->title()),
+                // The same checks the change runs, so the card never promises what will be refused.
+                ($refusal = $this->refusal($user, $entry, ['edit', 'publish'], allowWorkingCopy: false)) !== null => $list->add("• {$this->label($entry)} (will be refused: ".rtrim($refusal, '.').')', 'refused', $entry->collection()?->title()),
                 default => $list->add("• {$this->label($entry)} ({$from} → {$to})", 'change', $entry->collection()?->title()),
             };
         }

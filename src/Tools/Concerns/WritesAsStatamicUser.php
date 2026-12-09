@@ -85,6 +85,24 @@ trait WritesAsStatamicUser
     }
 
     /**
+     * The version of an entry a change should start from: its pending
+     * working copy when the collection uses revisions and there is one (so
+     * an editor's unpublished changes aren't overwritten), otherwise the
+     * entry itself. The change log takes its "before" values from it.
+     */
+    protected function editable(EntryContract $entry): EntryContract
+    {
+        if (! $entry->revisionsEnabled() || ! $entry->hasWorkingCopy()) {
+            return $entry;
+        }
+
+        $copy = $entry->fromWorkingCopy();
+        Container::getInstance()->make(ChangeRecorder::class)->seen($copy, replace: true);
+
+        return $copy;
+    }
+
+    /**
      * Save as the user: updated_by is set, and on collections with revisions
      * (when allowed) the change becomes a working copy instead of going live.
      *

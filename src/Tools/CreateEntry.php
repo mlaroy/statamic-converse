@@ -213,7 +213,9 @@ class CreateEntry extends WriteTool
             $taken = Entry::query()->where('collection', $collection->handle())->where('site', $site)->where('slug', $slug)->first();
 
             if ($taken) {
-                return "There's already an entry with the slug \"{$slug}\" in {$collection->title()} (\"{$taken->get('title')}\"). Pick another title or slug.";
+                $which = Gate::forUser($user)->allows('view', $taken) ? " (\"{$taken->get('title')}\")" : '';
+
+                return "There's already an entry with the slug \"{$slug}\" in {$collection->title()}{$which}. Pick another title or slug.";
             }
         }
 

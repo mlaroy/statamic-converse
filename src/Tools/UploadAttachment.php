@@ -207,6 +207,8 @@ class UploadAttachment extends WriteTool
                 return $refusal;
             }
 
+            $entry = $this->editable($entry);
+
             $field = $entry->blueprint()->field((string) ($request['field'] ?? ''));
 
             if (! $field || $field->type() !== 'assets') {

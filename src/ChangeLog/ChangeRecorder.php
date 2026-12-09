@@ -131,11 +131,11 @@ class ChangeRecorder
      * again, and a stache that hands back the same object re-syncs them.)
      * ActsAsStatamicUser::matchingEntries() calls this for every match.
      */
-    public function seen(EntryContract $entry): void
+    public function seen(EntryContract $entry, bool $replace = false): void
     {
         $key = array_key_last($this->running);
 
-        if ($key === null || ! $entry->id() || isset($this->running[$key]['seen'][(string) $entry->id()])) {
+        if ($key === null || ! $entry->id() || (! $replace && isset($this->running[$key]['seen'][(string) $entry->id()]))) {
             return;
         }
 
