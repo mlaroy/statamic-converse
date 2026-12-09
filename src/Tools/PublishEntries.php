@@ -133,6 +133,14 @@ class PublishEntries extends WriteTool
             ->all();
     }
 
+    /**
+     * Which entries, and whether each is published right now.
+     */
+    protected function fingerprintPlan(mixed $plan): mixed
+    {
+        return is_array($plan) ? array_map(fn ($entry) => [$entry->id(), $entry->published()], $plan['entries']) : $plan;
+    }
+
     public function handle(Request $request): Stringable|string
     {
         try {

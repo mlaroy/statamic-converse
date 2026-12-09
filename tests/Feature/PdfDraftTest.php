@@ -140,4 +140,21 @@ class PdfDraftTest extends TestCase
 
         $this->assertSame([$pdf], $run()->attachments->all());
     }
+
+    public function test_two_approved_uploads_to_one_field_both_run(): void
+    {
+        $this->attachPdf();
+        $this->listing('harbour-view');
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+        $first = new Request(['attachment_id' => 'pdf-1.image-1', 'folder' => 'listings', 'entry' => 'harbour-view', 'field' => 'photos'], 'call-img-1');
+        $second = new Request(['attachment_id' => 'pdf-1.image-2', 'folder' => 'listings', 'entry' => 'harbour-view', 'field' => 'photos'], 'call-img-2');
+
+        $this->as($uploader, fn () => (new UploadAttachment)->shouldRequestApproval($first));
+        $this->as($uploader, fn () => (new UploadAttachment)->shouldRequestApproval($second));
+        $this->as($uploader, fn () => (new UploadAttachment)->handle($first));
+        $result = json_decode($this->as($uploader, fn () => (new UploadAttachment)->handle($second)), true);
+
+        $this->assertArrayNotHasKey('error', $result);
+        $this->assertCount(2, Entry::find('listings-harbour-view')->get('photos'));
+    }
 }

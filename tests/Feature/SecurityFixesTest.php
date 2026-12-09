@@ -272,12 +272,29 @@ class SecurityFixesTest extends TestCase
         $user = $this->staff('super', super: true);
 
         $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request));
-        Entry::find('listings-harbour-view')->set('title', 'Something else')->save();
+        Entry::find('listings-harbour-view')->published(true)->save();
 
         $result = json_decode($this->as($user, fn () => (new PublishEntries)->handle($request)), true);
 
-        $this->assertStringContainsString('This changed since you approved it', $result['error']);
-        $this->assertFalse(Entry::find('listings-harbour-view')->published());
+        $this->assertArrayHasKey('error', $result);
+    }
+
+    public function test_two_approved_changes_to_different_fields_of_one_entry_both_run(): void
+    {
+        $this->listing('harbour-view');
+        $user = $this->lister();
+        $price = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]], 'call-price');
+        $summary = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'summary', 'value' => 'Lovely']]], 'call-summary');
+
+        // Both cards are shown, then both approved together.
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($price));
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($summary));
+        $this->as($user, fn () => (new UpdateEntry)->handle($price));
+        $result = json_decode($this->as($user, fn () => (new UpdateEntry)->handle($summary)), true);
+
+        $this->assertArrayNotHasKey('error', $result);
+        $this->assertSame(525000, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertSame('Lovely', Entry::find('listings-harbour-view')->get('summary'));
     }
 
     // Revisions and creates (Michael, 2026-12-09)

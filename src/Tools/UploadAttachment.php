@@ -472,6 +472,15 @@ class UploadAttachment extends WriteTool
         return ['value' => $new, 'stored' => $new, 'replaces' => []];
     }
 
+    /**
+     * The field's whole new value follows from what's on it now, which a
+     * sibling upload to the same field changes; the card says "add it to".
+     */
+    protected function fingerprintPlan(mixed $plan): mixed
+    {
+        return is_array($plan) ? array_diff_key($plan, ['value' => true, 'stored' => true]) : $plan;
+    }
+
     protected function forgetPlan(mixed $plan): void
     {
         if (is_array($plan)) {
