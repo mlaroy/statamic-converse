@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`), so Anthropic bills most of each reply's input at the cached rate.
 - What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval, nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
 - Approval cards cut one very long line short (with how many characters are left) instead of dropping it.
 - `search_entries` falls back to matching titles and slugs directly when the search index finds nothing (an index can be out of date), and says so in its result.

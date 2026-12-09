@@ -6,6 +6,8 @@ use Cascadia\StatamicConverse\Support\AiProvider;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Concerns\RemembersConversations;
+use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
 use Laravel\Ai\Contracts\HasTools;
@@ -19,6 +21,11 @@ use Stringable;
  * own; write tools should extend Cascadia\StatamicConverse\Tools\WriteTool.
  */
 #[MaxSteps(8)]
+// The instructions and tool definitions are the same on every reply, so
+// providers that support it (Anthropic) cache them; others cache repeated
+// prefixes on their own.
+#[CacheInstructions]
+#[CacheToolDefinitions]
 class SiteAssistant implements Agent, Conversational, HasTools
 {
     use Promptable, RemembersConversations;
