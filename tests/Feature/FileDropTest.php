@@ -25,7 +25,10 @@ class FileDropTest extends TestCase
         $this->assertStringContainsString('props.composer.addFiles(files)', $zone);
         $this->assertStringContainsString('Drop files to attach them', $zone);
         $this->assertStringContainsString('pointer-events-none', $zone);
-        $this->assertStringContainsString('dark:', $zone);
+        // Light colours behind not-dark:, so Statamic's own classes can't override dark mode.
+        $this->assertStringContainsString('not-dark:bg-white/85 dark:bg-gray-900/90', $zone);
+        $this->assertStringContainsString('not-dark:text-gray-700 dark:text-gray-100', $zone);
+        $this->assertDoesNotMatchRegularExpression('/(?<![:\w-])(bg-white|text-gray-700)\b/', $zone);
     }
 
     public function test_only_file_drags_count_and_leaving_child_elements_doesnt_flicker(): void
