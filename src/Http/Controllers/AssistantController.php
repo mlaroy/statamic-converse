@@ -6,6 +6,7 @@ use Cascadia\StatamicConverse\ChangeLog\ChangeLog;
 use Cascadia\StatamicConverse\Permissions;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Cascadia\StatamicConverse\Support\ResolvedApprovals;
+use Cascadia\StatamicConverse\Usage\Caps;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -47,8 +48,24 @@ class AssistantController
             'newChatUrl' => cp_route('converse.assistant', ['new' => 1]),
             'accountsUrl' => cp_route('converse.accounts'),
             'changesUrl' => ChangeLog::enabled() ? cp_route('converse.changes') : null,
+            'usageUrl' => Caps::enabled() && Permissions::canViewUsage($statamicUser = User::current()) ? cp_route('converse.usage') : null,
+            'usageLine' => $this->usageLine(User::current()),
             'diagnoseUrl' => cp_route('converse.diagnose'),
             'resolvedApprovals' => $chat ? ResolvedApprovals::for($chat instanceof ChatProps ? $chat->threadId() : data_get($chat, 'threadId'), (string) config('statamic-converse.connection'), (string) $bot, $request->user(config('statamic.users.guards.cp'))) : [],
         ]);
+    }
+
+    /**
+     * Pro: "12% of this month's limit used", when the person has a limit.
+     */
+    protected function usageLine(?\Statamic\Contracts\Auth\User $user): ?string
+    {
+        if (! Caps::enabled() || ! $user) {
+            return null;
+        }
+
+        $fraction = Caps::status($user)['fraction'];
+
+        return $fraction === null ? null : min(100, (int) floor($fraction * 100)).'% of this month\'s assistant limit used. It resets on '.Caps::resetsOn().'.';
     }
 }

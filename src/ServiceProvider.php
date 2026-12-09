@@ -213,6 +213,10 @@ class ServiceProvider extends AddonServiceProvider
                     Permission::register(Permissions::VIEW_CHANGES)
                         ->label('View everyone\'s changes in the Converse change log')
                         ->description('Everyone who can use the assistant sees their own changes in the change log. This lets someone see everyone\'s: who asked, who approved or rejected it, and what changed.');
+
+                    Permission::register(Permissions::VIEW_USAGE)
+                        ->label('View everyone\'s Converse usage')
+                        ->description('See this month\'s tokens and estimated cost for each person and the whole site, with the spending caps.');
                 }
             });
         });

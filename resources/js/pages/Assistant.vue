@@ -17,6 +17,8 @@ const props = defineProps<{
     newChatUrl: string;
     accountsUrl: string;
     changesUrl?: string | null;
+    usageUrl?: string | null;
+    usageLine?: string | null;
     diagnoseUrl: string;
     resolvedApprovals?: Record<string, { reason: string; at: string | null }>;
 }>();
@@ -50,6 +52,7 @@ provide('converseResolvedApprovals', reactive({ ...(props.resolvedApprovals ?? {
         <FileDropZone :composer class="flex h-[calc(100vh-8rem)] min-h-[28rem] flex-col">
             <Header :title="props.title" icon="ai-chat-spark">
                 <Button v-if="props.changesUrl" :href="props.changesUrl" variant="ghost" text="Change log" />
+                <Button v-if="props.usageUrl" :href="props.usageUrl" variant="ghost" text="Usage" />
                 <Button :href="props.accountsUrl" variant="ghost" text="Linked accounts" />
                 <Button v-if="messages.length" :href="props.newChatUrl" icon="plus" text="New chat" />
             </Header>
@@ -59,6 +62,7 @@ provide('converseResolvedApprovals', reactive({ ...(props.resolvedApprovals ?? {
                     <div v-if="!messages.length" class="my-auto flex flex-col items-center gap-1 text-center">
                         <Heading size="lg" text="How can I help?" />
                         <Description text="Ask about the site's content. Changes always need your approval and use your own permissions." />
+                        <p v-if="props.usageLine" class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ props.usageLine }}</p>
                     </div>
 
                     <div class="flex flex-col gap-6">

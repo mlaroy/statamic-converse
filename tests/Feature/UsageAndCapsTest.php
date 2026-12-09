@@ -10,6 +10,7 @@ use Cascadia\StatamicConverse\Usage\EnforceSpendingCaps;
 use Cascadia\StatamicConverse\Usage\Prices;
 use Cascadia\StatamicConverse\Usage\UsageRecord;
 use Illuminate\Support\Carbon;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Facades\Converse;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Role;
@@ -135,5 +136,37 @@ class UsageAndCapsTest extends TestCase
             Role::find('cap_editor')?->delete();
             Role::find('cap_admin')?->delete();
         }
+    }
+
+    public function test_the_usage_page_needs_its_permission_and_lists_people_with_their_limits(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 1000, 'statamic-converse.caps.site_cost' => 10]);
+        $this->editor();
+        $this->used('editor', 250, 0.5);
+        $auditor = $this->staff('auditor', ['access cp', 'use converse assistant', 'view converse usage']);
+
+        $this->actingAs($this->editor())->get(cp_route('converse.usage'))->assertForbidden();
+
+        $this->actingAs($auditor)->get(cp_route('converse.usage'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->component('statamic-converse::Usage', false)
+                ->where('site.tokens', 250)
+                ->where('site.limit', '$10.00')
+                ->where('site.percent', 5)
+                ->where('people.0.name', 'editor')
+                ->where('people.0.limit', '1,000 tokens')
+                ->where('people.0.percent', 25));
+    }
+
+    public function test_the_assistant_page_shows_each_person_their_share_of_the_limit(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 1000]);
+        $editor = $this->editor();
+        $this->used('editor', 120);
+
+        $this->actingAs($editor)->get(cp_route('converse.assistant'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('usageLine', "12% of this month's assistant limit used. It resets on ".Caps::resetsOn().'.')
+                ->where('usageUrl', null));
     }
 }
