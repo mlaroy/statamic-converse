@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval (another save, a new file with the same name, a CSV row that now matches), nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
+- Pro: Markdown fields have raw HTML stripped and unsafe links removed, like Bard (`STATAMIC_CONVERSE_MARKDOWN_HTML` allows raw HTML). Cards flag text with HTML, scripts or links and list the links, show new values in full up to 800 characters, list Bard link targets, and CSV cards name every row with HTML or links.
+- Pro: in the change log, people who can see everyone's changes don't see values or titles for content they can't view themselves.
+- Pro: drafts can be created in collections with revisions (also from a CSV); publishing as part of a create or import is refused there, like any publish.
+
 - `search_entries` falls back to matching titles and slugs directly when the search index finds nothing (an index can be out of date), and says so in its result.
 - Drag files onto the control panel chat to attach them, anywhere in the chat. They go through the same checks as the paperclip (file types, size and how many), with the same messages for files that can't be attached.
 - Answered approvals stay in the chat as a short line where the card was ("Approved: Publish 1 entry on the live website"), with who and when on hover, and they're still there after a reload.

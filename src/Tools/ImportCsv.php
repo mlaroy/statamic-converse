@@ -319,6 +319,12 @@ class ImportCsv extends WriteTool
         $publish = $flag('publish', false);
         $clear = strtolower(trim((string) ($request['blank_cells'] ?? 'keep'))) === 'clear';
 
+        // Drafts are fine in collections with revisions; publishing them
+        // isn't, the same as publish_entries.
+        if ($publish && $collection->revisionsEnabled()) {
+            return "{$collection->title()} uses revisions, so new entries can only be drafts here (publish them in the control panel, where they go through review). Leave publish off.";
+        }
+
         if ($publish && ! Gate::forUser($user)->allows('publish', Entry::make()->collection($collection)->locale($site))) {
             return "{$this->userName($user)} doesn't have permission to publish {$collection->title()} entries, so new entries can only be drafts. Leave publish off.";
         }

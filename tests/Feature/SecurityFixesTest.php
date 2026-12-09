@@ -279,4 +279,36 @@ class SecurityFixesTest extends TestCase
         $this->assertStringContainsString('This changed since you approved it', $result['error']);
         $this->assertFalse(Entry::find('listings-harbour-view')->published());
     }
+
+    // Revisions and creates (Michael, 2026-12-09)
+
+    private function revisionsOnListings(): void
+    {
+        config(['statamic.revisions.enabled' => true, 'statamic.revisions.path' => sys_get_temp_dir().'/statamic-converse-revisions-'.uniqid(), 'statamic-converse.revisions' => 'refuse']);
+        Collection::find('listings')->revisionsEnabled(true)->save();
+    }
+
+    public function test_drafts_can_be_created_in_collections_with_revisions_even_when_edits_are_refused(): void
+    {
+        $this->revisionsOnListings();
+
+        $result = $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Garden Suite', 'fields' => [['handle' => 'price', 'value' => '1']]]);
+
+        $this->assertArrayHasKey('created', $result);
+        $this->assertFalse(Entry::query()->where('collection', 'listings')->where('slug', 'garden-suite')->first()->published());
+    }
+
+    public function test_a_csv_import_into_a_collection_with_revisions_makes_drafts_but_wont_publish(): void
+    {
+        $this->revisionsOnListings();
+        $this->attachCsv("mls,title,price\nA200,Garden Suite,1\n");
+        $arguments = ['attachment_id' => 'csv-1', 'collection' => 'listings', 'mapping' => [['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'title'], ['column' => 'price', 'field' => 'price']], 'match_by' => 'mls'];
+
+        $this->assertStringContainsString('uses revisions, so new entries can only be drafts', $this->tool(ImportCsv::class, [...$arguments, 'publish' => true], $this->staff('super', super: true))['error']);
+        $this->assertNull(Entry::query()->where('collection', 'listings')->where('mls', 'A200')->first());
+
+        $this->tool(ImportCsv::class, $arguments);
+
+        $this->assertFalse(Entry::query()->where('collection', 'listings')->where('mls', 'A200')->first()->published());
+    }
 }
