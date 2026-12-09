@@ -10,6 +10,7 @@ use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User as ConverseUser;
+use Statamic\Addons\Manifest;
 use Statamic\Auth\PermissionCache;
 use Statamic\Contracts\Auth\User as StatamicUser;
 use Statamic\Contracts\Entries\Entry as EntryContract;
@@ -25,6 +26,12 @@ abstract class TestCase extends AddonTestCase
     use RefreshDatabase;
 
     protected string $addonServiceProvider = ServiceProvider::class;
+
+    /**
+     * The add-on edition this test class runs on (config/statamic/editions.php).
+     * Null leaves it unset, like a site that never chose one.
+     */
+    protected ?string $edition = null;
 
     protected function getPackageProviders($app)
     {
@@ -47,6 +54,15 @@ abstract class TestCase extends AddonTestCase
         $app['config']->set('ai.providers.openai.key', 'test-key');
         $app['config']->set('converse.connections.slack', ['driver' => 'slack', 'bot_token' => 'test', 'webhook_secret' => 'test']);
         $app['config']->set('converse.connections.telegram', ['driver' => 'telegram', 'bot_token' => 'test', 'bot_username' => 'test_bot', 'webhook_secret' => 'test']);
+
+        // AddonTestCase builds the manifest without the editions; a real install
+        // reads them from composer.json.
+        $json = json_decode($app['files']->get(__DIR__.'/../composer.json'), true);
+        $app->make(Manifest::class)->manifest[$json['name']]['editions'] = $json['extra']['statamic']['editions'] ?? [];
+
+        if ($this->edition !== null) {
+            $app['config']->set('statamic.editions.addons.'.$json['name'], $this->edition);
+        }
     }
 
     protected function setUp(): void

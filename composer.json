@@ -52,7 +52,11 @@
         "statamic": {
             "name": "Converse",
             "description": "Laravel Converse for Statamic: a control panel AI chat, safe write tools with approvals, and Slack (Teams and Telegram untested so far)",
-            "slug": "statamic-converse"
+            "slug": "statamic-converse",
+            "editions": [
+                "free",
+                "pro"
+            ]
         },
         "laravel": {
             "providers": [
