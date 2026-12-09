@@ -29,15 +29,17 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+    <!-- Light colours use not-dark: because Statamic's own CP stylesheet also
+         defines those classes, in a layer that would beat our dark: ones. -->
     <div class="relative" v-on="listeners">
         <slot />
 
         <div
             v-if="dragging"
-            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-white/85 dark:bg-gray-900/85"
+            class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary not-dark:bg-white/85 dark:bg-gray-900/90"
             aria-hidden="true"
         >
-            <div class="flex flex-col items-center gap-2 text-gray-700 dark:text-gray-200">
+            <div class="flex flex-col items-center gap-2 not-dark:text-gray-700 dark:text-gray-100">
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
                     viewBox="0 0 24 24"
