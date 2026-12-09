@@ -16,6 +16,7 @@ class ContentTools
         DescribeCollection::class,
         ListTerms::class,
         SearchAssets::class,
+        ListChatFiles::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,

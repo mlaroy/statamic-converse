@@ -318,6 +318,7 @@ Converse for Statamic has a free edition and a Pro edition. Everything above is 
   | `update_entry_fields` | Changes fields on one entry: text, textarea, markdown, integer, float, toggle, date, select, radio, button group, checkboxes, slug, title, Bard and assets. The card shows each field's old and new value. Replicator, grid, entries and other fieldtypes are refused for now |
   | `create_term` | Adds a term to a taxonomy |
   | `rename_term` | Renames a term; the slug only changes when the person asks |
+  | `list_chat_files` | Lists the files attached in this chat (control panel or chat app), with the ids `upload_attachment` takes |
   | `upload_attachment` | Saves an image or PDF the person attached in the chat as an asset, and can put it on an entry's Assets field in the same approval |
   | `tag_entries` | Adds or removes terms on up to 100 entries in one approval, all or nothing, using each entry's terms field and refusing collections that don't use that taxonomy |
 

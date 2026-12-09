@@ -6,16 +6,21 @@ use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Support\BardContent;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
+use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\CreateEntry;
+use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\SearchAssets;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Inertia;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
 use Statamic\Facades\Asset;
 use Statamic\Facades\Entry;
 
@@ -310,5 +315,39 @@ class BardAndAssetsTest extends TestCase
         $this->assertSame('approved', $record->outcome);
         $this->assertSame('listings/front-porch!.png', $entries['assets::listings/front-porch!.png']['after']['path']);
         $this->assertSame(['photos' => ['listings/front-porch!.png']], $entries['listings-harbour-view']['after']);
+    }
+
+    public function test_a_file_sent_in_the_control_panel_chat_can_be_listed_and_uploaded(): void
+    {
+        $this->setUpChats();
+        Storage::fake('local');
+        $user = $this->lister('uploader', ['upload assets assets']);
+        TestAgent::fake(['Nice photo.']);
+
+        $chat = $this->actingAs($user)->get(cp_route('converse.assistant'))->viewData('page')['props']['chat'];
+        $threadId = $chat['threadId'] ?? $chat['thread']['id'] ?? null;
+        Inertia::flushShared();
+        $this->actingAs($user)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/test-bot/cp', [
+            'threadId' => $threadId,
+            'messages' => [['role' => 'user', 'content' => [
+                ['type' => 'text', 'text' => 'Here is the porch'],
+                ['type' => 'image', 'source' => ['type' => 'data', 'value' => self::PNG, 'mimeType' => 'image/png'], 'metadata' => ['filename' => 'porch.png']],
+            ]]],
+        ])->assertSuccessful();
+
+        // The thread the web driver builds for this user and chat id.
+        $thread = \Laravel\Converse\Models\Thread::query()->sole();
+        $converseThread = new Thread('cp', $thread->channel, $threadId, directMessage: true, bot: 'test-bot');
+
+        $files = json_decode(app(ThreadContext::class)->for($converseThread, fn () => (new ListChatFiles)->handle(new Request([]))), true)['files'];
+
+        $this->assertCount(1, $files);
+        $this->assertSame('porch.png', $files[0]['name']);
+        $this->assertStringStartsWith('file-', $files[0]['id']);
+
+        $result = json_decode(app(ThreadContext::class)->for($converseThread, fn () => (new UploadAttachment)->handle(new Request(['attachment_id' => $files[0]['id'], 'container' => 'assets', 'folder' => 'listings']))), true);
+
+        $this->assertSame('assets::listings/porch.png', $result['uploaded']['id']);
+        $this->assertTrue(Storage::disk('assets')->exists('listings/porch.png'));
     }
 }

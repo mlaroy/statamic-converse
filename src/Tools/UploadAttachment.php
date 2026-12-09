@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tools;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Support\ChatFiles;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -46,7 +47,7 @@ class UploadAttachment extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Save a file the person attached in this chat (by the attachment_id on its <attachment> tag) as an asset. Give an entry and its Assets field to put it there too, all in one approval. Alt text is optional; write a short, plain description for images.';
+        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. Alt text is optional; write a short, plain description for images.';
     }
 
     protected function approvalReason(Request $request): string
@@ -161,12 +162,10 @@ class UploadAttachment extends WriteTool
         $thread = Container::getInstance()->make(ThreadContext::class)->thread();
         $id = trim((string) ($request['attachment_id'] ?? ''));
 
-        $attachment = $thread
-            ? rescue(fn () => $thread->attachments()->first(fn (Attachment $attachment): bool => $attachment->reference() === $id), null, report: false)
-            : null;
+        $attachment = ChatFiles::find($thread, $id);
 
         if (! $attachment) {
-            return "There's no file [{$id}] attached in this chat.";
+            return "There's no file [{$id}] attached in this chat. list_chat_files shows the ones there are.";
         }
 
         // Where it goes: the entry's field, or a container and folder.
@@ -293,7 +292,7 @@ class UploadAttachment extends WriteTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'attachment_id' => $schema->string()->required()->description('The attachment_id on the file\'s <attachment> tag. Never invent one.'),
+            'attachment_id' => $schema->string()->required()->description('The file\'s id from list_chat_files, or the attachment_id on its <attachment> tag. Never invent one.'),
             'entry' => $schema->string()->description('The entry to put it on (id, slug, URL or exact title).'),
             'field' => $schema->string()->description('That entry\'s Assets field handle (see describe_collection).'),
             'container' => $schema->string()->description('Without an entry: the asset container to upload to.'),

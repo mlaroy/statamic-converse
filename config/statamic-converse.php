@@ -5,6 +5,7 @@ use Cascadia\StatamicConverse\Tools\CreateEntry;
 use Cascadia\StatamicConverse\Tools\CreateTerm;
 use Cascadia\StatamicConverse\Tools\DescribeCollection;
 use Cascadia\StatamicConverse\Tools\GetEntry;
+use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\ListTerms;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\RenameTerm;
@@ -144,6 +145,7 @@ return [
         DescribeCollection::class,
         ListTerms::class,
         SearchAssets::class,
+        ListChatFiles::class,
         CreateEntry::class,
         UpdateEntry::class,
         CreateTerm::class,

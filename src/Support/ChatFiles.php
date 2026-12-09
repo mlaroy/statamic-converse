@@ -1,0 +1,88 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Support;
+
+use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Ai\Models\ConversationMessage;
+use Laravel\Converse\Attachment;
+use Laravel\Converse\Contracts\ConversationStore;
+use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Thread;
+use Throwable;
+
+/**
+ * Pro: the files people attached in this conversation, with an id each.
+ *
+ * Chat apps (Slack, Telegram...) keep them in Converse's own messages, with
+ * the attachment_id the model sees on <attachment> tags. The control panel
+ * chat hands files straight to the model and the AI SDK keeps them on the
+ * conversation's messages instead, with no id; those get a stable
+ * "file-..." id here. Only this thread's own conversation is read.
+ */
+class ChatFiles
+{
+    public const MAX_MESSAGES = 50;
+
+    /**
+     * @return Collection<int, Attachment>
+     */
+    public static function in(?Thread $thread): Collection
+    {
+        if (! $thread) {
+            return collect();
+        }
+
+        $fromChat = rescue(fn () => $thread->attachments(self::MAX_MESSAGES), collect(), report: false);
+
+        return collect($fromChat)
+            ->concat(static::fromAgentConversation($thread))
+            ->filter(fn ($file) => $file instanceof Attachment && $file->isStored() && $file->reference() !== null)
+            ->unique(fn (Attachment $file) => $file->reference())
+            ->values();
+    }
+
+    public static function find(?Thread $thread, string $id): ?Attachment
+    {
+        return static::in($thread)->first(fn (Attachment $file): bool => $file->reference() === trim($id));
+    }
+
+    /**
+     * @return Collection<int, Attachment>
+     */
+    protected static function fromAgentConversation(Thread $thread): Collection
+    {
+        try {
+            $conversation = Container::getInstance()->make(ConversationStore::class)->agentConversation($thread);
+
+            if (! $conversation) {
+                return collect();
+            }
+
+            return ConversationMessage::query()
+                ->where('conversation_id', $conversation)
+                ->where('role', 'user')
+                ->latest()
+                ->limit(self::MAX_MESSAGES)
+                ->get()
+                ->flatMap(fn (ConversationMessage $message) => (array) $message->attachments)
+                ->filter(fn ($file) => is_array($file) && is_string($file['path'] ?? null) && is_string($file['disk'] ?? null))
+                ->map(function (array $file): Attachment {
+                    $mime = rescue(fn () => Storage::disk($file['disk'])->mimeType($file['path']), null, report: false) ?: Attachment::DEFAULT_MIME_TYPE;
+
+                    return new Attachment(
+                        type: AttachmentType::fromMimeType($mime),
+                        mimeType: $mime,
+                        name: (string) ($file['name'] ?? basename($file['path'])),
+                        size: rescue(fn () => Storage::disk($file['disk'])->size($file['path']), null, report: false),
+                        id: 'file-'.substr(sha1($file['disk'].':'.$file['path']), 0, 12),
+                        disk: $file['disk'],
+                        path: $file['path'],
+                    );
+                });
+        } catch (Throwable) {
+            return collect();
+        }
+    }
+}
