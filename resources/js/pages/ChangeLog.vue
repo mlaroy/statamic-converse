@@ -3,21 +3,7 @@
 // to make, newest first. All record text goes in slots or mustaches, never
 // a text prop, because Statamic renders those as HTML.
 import { Head, router } from '@statamic/cms/inertia';
-import {
-    Badge,
-    Button,
-    Card,
-    Description,
-    Header,
-    Heading,
-    Select,
-    Table,
-    TableCell,
-    TableColumn,
-    TableColumns,
-    TableRow,
-    TableRows,
-} from '@statamic/cms/ui';
+import { Badge, Button, Card, Description, Header, Heading, Select } from '@statamic/cms/ui';
 import { reactive } from 'vue';
 
 type Option = { value: string; label: string };
@@ -83,8 +69,24 @@ function filter(key: keyof Filters, value: string | null): void {
     );
 }
 
-function when(value: string | null): string {
-    return value ? new Date(value).toLocaleString() : '';
+// "Dec 9, 2026, 11:43 AM"; just the time when it's the same day as `since`.
+function when(value: string | null, since: string | null = null): string {
+    if (!value) return '';
+
+    const date = new Date(value);
+    const sameDay = since && new Date(since).toDateString() === date.toDateString();
+
+    return sameDay
+        ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+        : date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function full(value: string): string {
+    return new Date(value).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' });
+}
+
+function decision(record: ChangeRecord): string {
+    return { approved: 'Approved', rejected: 'Rejected' }[record.outcome as string] ?? outcomes[record.outcome].label;
 }
 
 function where(entry: EntryChange): string {
@@ -135,29 +137,36 @@ function where(entry: EntryChange): string {
             <Description>No changes match.</Description>
         </Card>
 
-        <Card v-for="record in props.records" :key="record.id" class="space-y-3">
-            <div class="flex flex-wrap items-start justify-between gap-2">
+        <Card v-for="record in props.records" :key="record.id" class="space-y-4">
+            <div class="flex items-start justify-between gap-4">
                 <div class="min-w-0 space-y-1">
-                    <Heading>{{ record.tool }}</Heading>
-                    <div class="text-sm text-gray-600 dark:text-gray-400">
-                        <span>Asked by {{ record.requestedBy ?? 'someone unknown' }}</span>
-                        <span v-if="record.channel"> in {{ record.channel }}</span>
-                        <span v-if="record.createdAt">, {{ when(record.createdAt) }}</span>
-                    </div>
-                    <div v-if="record.decidedBy || record.decidedAt" class="text-sm text-gray-600 dark:text-gray-400">
-                        <span>{{ outcomes[record.outcome].label }}</span>
-                        <span v-if="record.decidedBy"> by {{ record.decidedBy }}</span>
-                        <span v-if="record.decidedAt">, {{ when(record.decidedAt) }}</span>
+                    <Heading size="lg" class="font-semibold">{{ record.tool }}</Heading>
+                    <div class="space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <p>
+                            Asked by {{ record.requestedBy ?? 'someone unknown' }}<template v-if="record.channel"> in {{ record.channel }}</template>
+                            <template v-if="record.createdAt">
+                                &middot; <time :datetime="record.createdAt" :title="full(record.createdAt)">{{ when(record.createdAt) }}</time>
+                            </template>
+                        </p>
+                        <p v-if="record.decidedBy || record.decidedAt">
+                            {{ decision(record) }}<template v-if="record.decidedBy"> by {{ record.decidedBy }}</template>
+                            <template v-if="record.decidedAt">
+                                &middot; <time :datetime="record.decidedAt" :title="full(record.decidedAt)">{{ when(record.decidedAt, record.createdAt) }}</time>
+                            </template>
+                        </p>
                     </div>
                 </div>
-                <Badge :color="outcomes[record.outcome].color">{{ outcomes[record.outcome].label }}</Badge>
+                <Badge class="shrink-0" :color="outcomes[record.outcome].color">{{ outcomes[record.outcome].label }}</Badge>
             </div>
 
-            <Description v-if="record.summary" class="whitespace-pre-line">{{ record.summary }}</Description>
+            <p
+                v-if="record.summary"
+                class="border-t border-gray-200 pt-4 text-sm whitespace-pre-line text-gray-900 dark:border-white/10 dark:text-gray-100"
+            >{{ record.summary }}</p>
 
             <Description v-if="record.error" class="text-red-700 dark:text-red-400">{{ record.error }}</Description>
 
-            <div v-if="record.entries.length" class="space-y-3">
+            <div v-if="record.entries.length" class="space-y-4">
                 <Button
                     size="sm"
                     variant="ghost"
@@ -171,29 +180,47 @@ function where(entry: EntryChange): string {
                     {{ record.entries.length === 1 ? 'entry' : 'entries' }}
                 </Button>
 
-                <div v-if="open[record.id]" :id="`change-${record.id}-entries`" class="space-y-4">
-                    <div v-for="(entry, index) in record.entries" :key="index" class="space-y-1">
-                        <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
-                            <a v-if="entry.editUrl" :href="entry.editUrl" class="underline decoration-gray-300 underline-offset-2 hover:decoration-current dark:decoration-gray-600">{{ entry.title }}</a>
+                <div
+                    v-if="open[record.id]"
+                    :id="`change-${record.id}-entries`"
+                    class="ms-2 space-y-4 border-s border-gray-200 ps-4 dark:border-white/10"
+                >
+                    <section v-for="(entry, index) in record.entries" :key="index" class="space-y-2">
+                        <h3 class="text-sm font-medium text-gray-900 dark:text-gray-100">
+                            <a
+                                v-if="entry.editUrl"
+                                :href="entry.editUrl"
+                                class="underline decoration-gray-300 underline-offset-2 hover:decoration-current dark:decoration-gray-600"
+                            >{{ entry.title }}</a>
                             <span v-else>{{ entry.title }}</span>
-                            <span v-if="where(entry)" class="font-normal text-gray-500 dark:text-gray-400"> [{{ where(entry) }}]</span>
-                            <span v-if="entry.workingCopy" class="font-normal text-gray-500 dark:text-gray-400"> (saved as a working copy)</span>
+                            <span v-if="where(entry)" class="ms-1 text-xs font-normal text-gray-500 dark:text-gray-400">{{ where(entry) }}</span>
+                            <span v-if="entry.workingCopy" class="ms-1 text-xs font-normal text-gray-500 dark:text-gray-400">(saved as a working copy)</span>
+                        </h3>
+
+                        <div class="overflow-hidden rounded-lg border border-gray-200 dark:border-white/10">
+                            <table class="w-full table-fixed text-sm">
+                                <thead class="bg-gray-50 dark:bg-gray-925">
+                                    <tr class="text-left text-xs font-medium tracking-wide text-gray-600 uppercase dark:text-gray-400">
+                                        <th scope="col" class="w-1/5 px-3 py-2 font-medium">Field</th>
+                                        <th scope="col" class="w-2/5 px-3 py-2 font-medium">Before</th>
+                                        <th scope="col" class="w-2/5 px-3 py-2 font-medium">{{ record.planned ? 'Would have been' : 'After' }}</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-gray-200 dark:divide-white/10">
+                                    <tr v-for="change in entry.changes" :key="change.field">
+                                        <td class="px-3 py-2 align-top font-mono text-xs text-gray-600 dark:text-gray-400">{{ change.field }}</td>
+                                        <td class="px-3 py-2 align-top break-words whitespace-pre-wrap text-gray-500 dark:text-gray-400">{{ change.before ?? '(none)' }}</td>
+                                        <td
+                                            class="px-3 py-2 align-top break-words whitespace-pre-wrap"
+                                            :class="record.planned
+                                                ? 'text-gray-900 dark:text-gray-100'
+                                                : 'bg-green-50 font-medium text-gray-900 dark:bg-green-950/40 dark:text-gray-100'"
+                                        >{{ change.after ?? '(removed)' }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
-                        <Table class="table-fixed">
-                            <TableColumns>
-                                <TableColumn class="w-1/5">Field</TableColumn>
-                                <TableColumn class="w-2/5">Before</TableColumn>
-                                <TableColumn class="w-2/5">After</TableColumn>
-                            </TableColumns>
-                            <TableRows>
-                                <TableRow v-for="change in entry.changes" :key="change.field">
-                                    <TableCell class="align-top font-mono text-xs text-gray-600 dark:text-gray-400">{{ change.field }}</TableCell>
-                                    <TableCell class="align-top break-words whitespace-pre-wrap text-gray-500 dark:text-gray-400">{{ change.before ?? '(none)' }}</TableCell>
-                                    <TableCell class="align-top break-words whitespace-pre-wrap text-gray-900 dark:text-gray-100">{{ change.after ?? '(removed)' }}</TableCell>
-                                </TableRow>
-                            </TableRows>
-                        </Table>
-                    </div>
+                    </section>
                 </div>
             </div>
         </Card>
