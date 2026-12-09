@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Approval cards cut one very long line short (with how many characters are left) instead of dropping it.
 - What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval (another save, a new file with the same name, a CSV row that now matches), nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
 - Pro: Markdown fields have raw HTML stripped and unsafe links removed, like Bard (`STATAMIC_CONVERSE_MARKDOWN_HTML` allows raw HTML). Cards flag text with HTML, scripts or links and list the links, show new values in full up to 800 characters, list Bard link targets, and CSV cards name every row with HTML or links.
 - Pro: in the change log, people who can see everyone's changes don't see values or titles for content they can't view themselves.
