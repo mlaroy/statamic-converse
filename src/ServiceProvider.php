@@ -2,6 +2,8 @@
 
 namespace Cascadia\StatamicConverse;
 
+use Cascadia\StatamicConverse\ChangeLog\ChangeLog;
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Console\Install;
 use Cascadia\StatamicConverse\Console\MakeConverseTool;
 use Cascadia\StatamicConverse\Http\Controllers\LinkAccountController;
@@ -12,6 +14,7 @@ use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Converse\Accounts\PendingLink;
@@ -51,6 +54,7 @@ class ServiceProvider extends AddonServiceProvider
         // this version links flat-file Statamic users too (StatamicAccount).
         $this->app->bind(ConverseLinkAccountController::class, LinkAccountController::class);
         $this->app->singleton(ToolRegistry::class);
+        $this->app->singleton(ChangeRecorder::class);
 
         // Before any provider boots, so Converse registers the CP connection's routes.
         $this->app->booting(fn () => $this->registerCpConnection());
@@ -62,6 +66,7 @@ class ServiceProvider extends AddonServiceProvider
     {
         $this->registerPermission();
         $this->recordProviderErrors();
+        $this->recordChanges();
         $this->registerNav();
         $this->registerMigrations();
         $this->registerPublishables();
@@ -181,6 +186,15 @@ class ServiceProvider extends AddonServiceProvider
         }
     }
 
+    /**
+     * Pro: the change record. The recorder checks ChangeLog::enabled() on
+     * every event, so a free site records nothing.
+     */
+    protected function recordChanges(): void
+    {
+        Event::subscribe(ChangeRecorder::class);
+    }
+
     protected function registerPermission(): void
     {
         Permission::extend(function () {
@@ -188,6 +202,12 @@ class ServiceProvider extends AddonServiceProvider
                 Permission::register(Permissions::USE_ASSISTANT)
                     ->label('Use the Converse assistant')
                     ->description('Chat with the site\'s assistant in the control panel and in linked chat apps. Every change still needs approval and is limited to this user\'s own permissions.');
+
+                if (ChangeLog::enabled()) {
+                    Permission::register(Permissions::VIEW_CHANGES)
+                        ->label('View the Converse change log')
+                        ->description('See every change the assistant asked to make, by anyone: who asked, who approved or rejected it, and what changed. Needs "Use the Converse assistant" too.');
+                }
             });
         });
     }
@@ -217,6 +237,8 @@ class ServiceProvider extends AddonServiceProvider
             $this->packagePath(AiServiceProvider::class, '../database/migrations'),
             $this->packagePath(ConverseServiceProvider::class, '../database/migrations'),
             __DIR__.'/../database/migrations',
+            // Pro: the change record's table. Free sites don't get it.
+            ...(ChangeLog::enabled() ? [__DIR__.'/../database/pro-migrations'] : []),
         ]);
     }
 
@@ -229,6 +251,10 @@ class ServiceProvider extends AddonServiceProvider
         $this->publishes([
             __DIR__.'/../database/migrations' => database_path('migrations'),
         ], 'statamic-converse-migrations');
+
+        $this->publishes([
+            __DIR__.'/../database/pro-migrations' => database_path('migrations'),
+        ], 'statamic-converse-pro-migrations');
 
         $this->publishes([
             __DIR__.'/../stubs/bot.php.stub' => base_path('routes/bot.php'),

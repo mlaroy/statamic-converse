@@ -1,0 +1,200 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tests\Feature;
+
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
+use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
+use Cascadia\StatamicConverse\Tests\TestCase;
+use Illuminate\Support\Facades\Schema;
+use Statamic\Facades\Collection;
+use Statamic\Facades\Entry;
+
+/**
+ * Pro: every approved or rejected write tool call is recorded once, from
+ * the request to the decision, whatever the tool and the channel.
+ */
+class ChangeLogTest extends TestCase
+{
+    use RunsChats;
+
+    protected ?string $edition = 'pro';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpChats();
+    }
+
+    private function editor(string $id = 'editor')
+    {
+        return $this->staff($id, ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+    }
+
+    public function test_the_request_is_recorded_as_pending_with_the_planned_change(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->editor();
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $this->terminal('Publish about', 'editor');
+
+        $record = ChangeRecord::sole();
+        $this->assertSame('pending', $record->outcome);
+        $this->assertSame('publish_entries', $record->tool);
+        $this->assertSame('call-1', $record->tool_call_id);
+        $this->assertSame('terminal', $record->channel);
+        $this->assertSame('editor', $record->requested_by);
+        $this->assertSame('editor', $record->requested_by_name);
+        $this->assertStringContainsString('About [pages] (draft → published)', $record->summary);
+        $this->assertSame(['entries' => ['about']], $record->arguments);
+        $this->assertSame('pages-about', $record->entries[0]['id']);
+        $this->assertSame(['published' => false], $record->entries[0]['before']);
+        $this->assertSame(['published' => true], $record->entries[0]['after']);
+        $this->assertNull($record->decided_at);
+        $this->assertFalse(Entry::find('pages-about')->published());
+    }
+
+    public function test_an_approved_change_records_who_approved_and_the_before_and_after_values(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->editor();
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $thread = $this->terminal('Publish about', 'editor');
+        $this->terminal('yes', 'editor', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertTrue(Entry::find('pages-about')->published());
+        $this->assertSame('approved', $record->outcome);
+        $this->assertSame('editor', $record->decided_by);
+        $this->assertNotNull($record->decided_at);
+        $this->assertNull($record->error);
+        $this->assertCount(1, $record->entries);
+        $this->assertSame('About', $record->entries[0]['title']);
+        $this->assertSame('pages', $record->entries[0]['collection']);
+        $this->assertSame('saved', $record->entries[0]['saved_as']);
+        // updated_by changes on every save and isn't part of the change.
+        $this->assertSame(['published' => false], $record->entries[0]['before']);
+        $this->assertSame(['published' => true], $record->entries[0]['after']);
+    }
+
+    public function test_a_rejected_change_records_who_rejected_it_and_keeps_what_it_would_have_done(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->editor();
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $thread = $this->terminal('Publish about', 'editor');
+        $this->terminal('no', 'editor', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertFalse(Entry::find('pages-about')->published());
+        $this->assertSame('rejected', $record->outcome);
+        $this->assertSame('editor', $record->decided_by);
+        $this->assertNotNull($record->decided_at);
+        $this->assertSame(['published' => true], $record->entries[0]['after']);
+    }
+
+    public function test_the_control_panel_chat_is_recorded_as_the_cp_channel(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $user = $this->editor();
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $this->inTheControlPanel($user, 'Publish about', approve: true);
+
+        $record = ChangeRecord::sole();
+        $this->assertSame('cp', $record->channel);
+        $this->assertSame('approved', $record->outcome);
+        $this->assertSame('editor', $record->requested_by);
+        $this->assertSame('editor', $record->decided_by);
+        $this->assertTrue(Entry::find('pages-about')->published());
+    }
+
+    public function test_a_sites_own_write_tool_is_recorded_without_any_code_of_its_own(): void
+    {
+        $this->entry('pages', 'about');
+        $this->editor();
+        $this->modelCalls('RenameEntry', ['entry' => 'about', 'title' => 'About us']);
+
+        $thread = $this->terminal('Rename about', 'editor');
+        $this->terminal('yes', 'editor', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertSame('RenameEntry', $record->tool);
+        $this->assertSame('approved', $record->outcome);
+        $this->assertSame(['title' => 'About'], $record->entries[0]['before']);
+        $this->assertSame(['title' => 'About us'], $record->entries[0]['after']);
+    }
+
+    public function test_a_working_copy_is_recorded_as_one(): void
+    {
+        config(['statamic.revisions.enabled' => true, 'statamic.revisions.path' => sys_get_temp_dir().'/statamic-converse-revisions', 'statamic-converse.revisions' => 'working_copy']);
+        Collection::find('pages')->revisionsEnabled(true)->save();
+        $this->entry('pages', 'about');
+        $this->staff('super', super: true);
+        $this->modelCalls('RenameEntry', ['entry' => 'about', 'title' => 'New']);
+
+        $thread = $this->terminal('Rename about', 'super');
+        $this->terminal('yes', 'super', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertSame('working_copy', $record->entries[0]['saved_as']);
+        $this->assertSame(['title' => 'About'], $record->entries[0]['before']);
+        $this->assertSame(['title' => 'New'], $record->entries[0]['after']);
+        $this->assertTrue(Entry::find('pages-about')->hasWorkingCopy());
+    }
+
+    public function test_an_approved_change_that_was_refused_records_why_and_changes_nothing(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->staff('viewer', ['access cp', 'use converse assistant', 'view pages entries']);
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $thread = $this->terminal('Publish about', 'viewer');
+        $this->terminal('yes', 'viewer', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertSame('approved', $record->outcome);
+        $this->assertStringContainsString("doesn't have permission to edit", $record->error);
+        $this->assertSame([], $record->entries);
+        $this->assertFalse(Entry::find('pages-about')->published());
+    }
+
+    public function test_read_tools_are_not_recorded(): void
+    {
+        $this->entry('pages', 'about');
+        $this->editor();
+        $this->modelCalls('search_entries', ['query' => 'about']);
+
+        $this->terminal('Find about', 'editor');
+
+        $this->assertSame(0, ChangeRecord::count());
+    }
+
+    public function test_a_broken_change_record_never_stops_the_change(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->editor();
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+        Schema::drop('statamic_converse_changes');
+
+        $thread = $this->terminal('Publish about', 'editor');
+        $this->terminal('yes', 'editor', $thread);
+
+        $this->assertTrue(Entry::find('pages-about')->published());
+    }
+
+    public function test_long_values_are_noted_rather_than_kept(): void
+    {
+        $this->entry('pages', 'about');
+        $this->editor();
+        $this->modelCalls('RenameEntry', ['entry' => 'about', 'title' => str_repeat('a', 10050)]);
+
+        $thread = $this->terminal('Rename about', 'editor');
+        $this->terminal('yes', 'editor', $thread);
+
+        $this->assertStringStartsWith('(too long to keep here', ChangeRecord::sole()->entries[0]['after']['title']);
+    }
+}

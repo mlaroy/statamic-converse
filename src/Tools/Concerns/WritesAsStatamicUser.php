@@ -2,6 +2,8 @@
 
 namespace Cascadia\StatamicConverse\Tools\Concerns;
 
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
+use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
@@ -17,7 +19,9 @@ use Statamic\Contracts\Entries\Entry as EntryContract;
  * - runs as the Statamic user who asked, and only if they could make the
  *   same change in the control panel (Statamic's own entry policies);
  * - is saved with that user as updated_by;
- * - respects revisions: refused, or saved as a working copy (config).
+ * - respects revisions: refused, or saved as a working copy (config);
+ * - on Pro, lands in the change record with its before and after values
+ *   (see ChangeRecorder; nothing to do in the tool besides using saveAs()).
  *
  * Prefer extending Cascadia\StatamicConverse\Tools\WriteTool, which also
  * stops a subclass from overriding the approval.
@@ -39,6 +43,19 @@ trait WritesAsStatamicUser
      * What will change, shown on the approval card, e.g. "Publish "About" (draft → published)".
      */
     abstract protected function approvalReason(Request $request): string;
+
+    /**
+     * The entries this call would change and their new values, for the Pro
+     * change record (a rejected call keeps this list, since nothing ran).
+     * Optional: tools that don't say still get recorded, with the entries
+     * they actually saved once approved.
+     *
+     * @return list<array{entry: EntryContract, after: array<string, mixed>}>
+     */
+    public function plannedChanges(Request $request): array
+    {
+        return [];
+    }
 
     /**
      * Why the user can't make this change, or null when they can.
@@ -71,6 +88,8 @@ trait WritesAsStatamicUser
     protected function saveAs(EntryContract $entry, StatamicUser $user, ?string $message = null): string
     {
         if ($entry->revisionsEnabled()) {
+            Container::getInstance()->make(ChangeRecorder::class)->capture($entry, 'working_copy');
+
             $entry->makeWorkingCopy()->user($user)->message($message ?? 'Changed from the assistant')->save();
 
             return 'working_copy';

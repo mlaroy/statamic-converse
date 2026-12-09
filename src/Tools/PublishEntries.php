@@ -64,6 +64,23 @@ class PublishEntries extends WriteTool
         return $heading."\n".$lines->implode("\n");
     }
 
+    public function plannedChanges(Request $request): array
+    {
+        $user = Container::getInstance()->make(ActingUser::class)->find();
+
+        if (! $user) {
+            return [];
+        }
+
+        return collect($this->references($request))
+            ->map(fn (string $reference) => $this->findEntry($user, $reference))
+            ->filter(fn ($entry): bool => $entry !== null && $entry->published() !== $this->publish)
+            ->unique(fn ($entry) => $entry->id())
+            ->map(fn ($entry): array => ['entry' => $entry, 'after' => ['published' => $this->publish]])
+            ->values()
+            ->all();
+    }
+
     public function handle(Request $request): Stringable|string
     {
         $references = $this->references($request);

@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tools\Concerns;
 
+use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Permissions;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
@@ -88,24 +89,31 @@ trait ActsAsStatamicUser
 
         $canView = fn (EntryContract $entry): bool => Gate::forUser($user)->allows('view', $entry);
 
+        // Pro's change record notes each match as found, for its "before" values.
+        $seen = function (LaravelCollection $entries): LaravelCollection {
+            $recorder = Container::getInstance()->make(ChangeRecorder::class);
+
+            return $entries->each(fn (EntryContract $entry) => $recorder->seen($entry));
+        };
+
         $byId = Entry::find($reference);
 
         if ($byId && $handles->contains($byId->collectionHandle())) {
-            return collect([$byId])->filter($canView)->values();
+            return $seen(collect([$byId])->filter($canView)->values());
         }
 
         $path = parse_url($reference, PHP_URL_PATH) ?: $reference;
         $slug = trim(basename($path), '/');
         $uri = '/'.trim($path, '/');
 
-        return Entry::query()
+        return $seen(Entry::query()
             ->whereIn('collection', $handles->values()->all())
             ->get()
             ->filter(fn (EntryContract $entry): bool => $entry->slug() === $slug
                 || $entry->uri() === $uri
                 || strcasecmp((string) $entry->get('title'), $reference) === 0)
             ->filter($canView)
-            ->values();
+            ->values());
     }
 
     /**
