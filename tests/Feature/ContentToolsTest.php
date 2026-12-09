@@ -16,6 +16,7 @@ use Cascadia\StatamicConverse\Tools\RenameTerm;
 use Cascadia\StatamicConverse\Tools\TagEntries;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
 use Statamic\Events\TermSaved;
 use Statamic\Facades\Collection;
@@ -101,14 +102,14 @@ class ContentToolsTest extends TestCase
         $this->assertSame([['handle' => 'tags', 'title' => 'Tags']], $result['taxonomies']);
         $this->assertTrue($fields['price']['required']);
         $this->assertSame('integer', $fields['price']['type']);
-        $this->assertSame(['for_sale', 'sold'], $fields['status']['options']);
+        $this->assertSame(['for_sale' => 'For sale', 'sold' => 'Sold'], $fields['status']['options']);
+        $this->assertSame('with tag_entries, or as a CSV import column', $fields['tags']['assistant_can_set']);
         $this->assertTrue($fields['summary']['assistant_can_set']);
         $this->assertTrue($fields['body']['assistant_can_set']);
         $this->assertFalse($fields['extras']['assistant_can_set']);
         $this->assertSame(['h2', 'bold', 'italic', 'anchor', 'unorderedlist'], $fields['body']['formatting']);
         $this->assertTrue($fields['story']['has_sets']);
         $this->assertSame(['assets', 'listings', 3], [$fields['photos']['container'], $fields['photos']['folder'], $fields['photos']['max_files']]);
-        $this->assertSame('use tag_entries', $fields['tags']['assistant_can_set']);
     }
 
     public function test_describe_collection_only_covers_collections_the_user_can_view(): void
@@ -161,7 +162,7 @@ class ContentToolsTest extends TestCase
         $this->assertStringContainsString('Price', $missing['error']);
         $this->assertStringContainsString('required', $missing['error']);
         $this->assertStringContainsString('"Price" needs a whole number', $notANumber['error']);
-        $this->assertStringContainsString('doesn\'t have the option "gone". Choose from: for_sale, sold', $badOption['error']);
+        $this->assertStringContainsString('doesn\'t have the option "gone". Choose from: For sale, Sold', $badOption['error']);
         $this->assertStringContainsString('is a replicator field', $bard['error']);
         $this->assertStringContainsString('no field "colour"', $unknown['error']);
         $this->assertSame(0, Entry::query()->where('collection', 'listings')->count());
@@ -205,7 +206,7 @@ class ContentToolsTest extends TestCase
         $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '525000', 'status' => 'sold', 'summary' => 'Short now.'])]);
         $result = $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '525000', 'status' => 'sold', 'summary' => 'Short now.'])]);
 
-        $this->assertStringStartsWith("Change 3 fields on Harbour View [listings]:\n• Price: 100000 → 525000\n• Status: for_sale → sold\n• Summary: Lovely Lovely", $reason);
+        $this->assertStringStartsWith("Change 3 fields on Harbour View [listings]:\n• Price: 100000 → 525000\n• Status: For sale → Sold\n• Summary: Lovely Lovely", $reason);
         $this->assertStringContainsString('… → Short now.', $reason);
         $this->assertSame(['price', 'status', 'summary'], $result['changed']);
         $entry = Entry::find('listings-harbour-view');
@@ -368,5 +369,34 @@ class ContentToolsTest extends TestCase
         $this->assertSame([], $record->entries[0]['before']);
         $this->assertSame(5, $record->entries[0]['after']['price']);
         $this->assertSame(0, Entry::query()->where('collection', 'listings')->count());
+    }
+
+    public function test_options_can_be_given_by_label_or_key_in_any_case(): void
+    {
+        foreach (['Sold' => 'sold', 'for sale' => 'for_sale', 'FOR_SALE' => 'for_sale', 'For Sale' => 'for_sale'] as $input => $stored) {
+            $this->listing('harbour-view', ['status' => $stored === 'sold' ? 'for_sale' : 'sold']);
+
+            $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['status' => $input])]);
+
+            $this->assertSame($stored, Entry::find('listings-harbour-view')->get('status'), $input);
+        }
+    }
+
+    public function test_the_change_log_page_shows_option_labels_and_term_titles(): void
+    {
+        $this->listing('harbour-view');
+        ChangeRecord::query()->create([
+            'tool' => 'update_entry_fields', 'channel' => 'cp', 'outcome' => 'approved',
+            'entries' => [[
+                'id' => 'listings-harbour-view', 'title' => 'Harbour View', 'collection' => 'listings', 'site' => 'default',
+                'before' => ['status' => 'for_sale', 'tags' => null], 'after' => ['status' => 'sold', 'tags' => ['waterfront']], 'saved_as' => 'saved',
+            ]],
+        ]);
+
+        $this->actingAs($this->staff('admin', super: true))->get(cp_route('converse.changes'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.entries.0.changes', [
+                ['field' => 'status', 'before' => 'For sale', 'after' => 'Sold'],
+                ['field' => 'tags', 'before' => '(empty)', 'after' => 'Waterfront'],
+            ]));
     }
 }

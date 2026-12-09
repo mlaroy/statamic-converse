@@ -99,7 +99,7 @@ class BardSetsTest extends TestCase
         $reason = $this->sets([$operation], true);
         $this->sets([$operation]);
 
-        $this->assertStringContainsString('• Story: Add Callout set after paragraph 2: Text: Price reduced; Style: warning; More: 1 block: "Call today."', $reason);
+        $this->assertStringContainsString('• Story: Add Callout set after paragraph 2: Text: Price reduced; Style: Warning; More: 1 block: "Call today."', $reason);
         $story = $this->story();
         $this->assertSame(['paragraph', 'set', 'paragraph', 'callout', 'set', 'paragraph'], array_map(fn ($node) => $node['type'] === 'set' && $node['attrs']['values']['type'] === 'callout' && $node['attrs']['values']['text'] === 'Price reduced' ? 'callout' : $node['type'], $story));
         $this->assertStringStartsWith('set-', $story[3]['attrs']['id']);
@@ -134,7 +134,7 @@ class BardSetsTest extends TestCase
             ['field' => 'story', 'action' => 'move', 'set_id' => 'q1', 'position' => 'start'],
         ], true);
 
-        $this->assertSame("Change 1 field on Harbour View [listings]:\n• Story: Callout set (id abc123): Style: info → warning\n• Story: Move Quote set (id q1) at the start", $reason);
+        $this->assertSame("Change 1 field on Harbour View [listings]:\n• Story: Callout set (id abc123): Style: Info → Warning\n• Story: Move Quote set (id q1) at the start", $reason);
     }
 
     public function test_text_and_sets_of_one_field_cant_change_in_one_request(): void

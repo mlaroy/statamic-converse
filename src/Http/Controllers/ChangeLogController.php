@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Http\Controllers;
 use Cascadia\StatamicConverse\ChangeLog\ChangeLog;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Permissions;
+use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -25,6 +26,8 @@ use Statamic\Facades\User;
  */
 class ChangeLogController
 {
+    use EditsFields;
+
     public const PER_PAGE = 25;
 
     public function index(Request $request): Response
@@ -155,8 +158,8 @@ class ChangeLogController
                 'workingCopy' => ($entry['saved_as'] ?? null) === 'working_copy',
                 'changes' => collect(array_keys($before + $after))->map(fn ($field): array => [
                     'field' => (string) $field,
-                    'before' => array_key_exists($field, $before) ? $this->display($field, $before[$field]) : null,
-                    'after' => array_key_exists($field, $after) ? $this->display($field, $after[$field]) : null,
+                    'before' => array_key_exists($field, $before) ? $this->display($field, $before[$field], $current) : null,
+                    'after' => array_key_exists($field, $after) ? $this->display($field, $after[$field], $current) : null,
                 ])->values()->all(),
             ];
         })->values()->all();
@@ -185,8 +188,15 @@ class ChangeLogController
         return str_contains($id, '::') ? Term::find($id) : null;
     }
 
-    protected function display(string $field, mixed $value): string
+    protected function display(string $field, mixed $value, mixed $subject = null): string
     {
+        // Options and terms read as people know them: labels and titles.
+        $definition = rescue(fn () => is_object($subject) && method_exists($subject, 'blueprint') ? $subject->blueprint()?->field($field) : null, null, report: false);
+
+        if ($definition && in_array($definition->type(), ['select', 'radio', 'button_group', 'checkboxes', 'terms'], true) && $value !== null && $value !== '' && $value !== []) {
+            return $this->describeValue($definition, $value);
+        }
+
         return match (true) {
             $field === 'published' && is_bool($value) => $value ? 'published' : 'draft',
             $value === null || $value === '' || $value === [] => '(empty)',

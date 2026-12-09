@@ -44,7 +44,7 @@ class FreshFieldsTest extends TestCase
         $this->assertFalse($fields['photos']['empty']);
         $this->assertFalse($fields['slug']['empty']);
         $this->assertFalse($fields['extras']['assistant_can_set']);
-        $this->assertSame('use tag_entries', $fields['tags']['assistant_can_set']);
+        $this->assertSame('with tag_entries, or as a CSV import column', $fields['tags']['assistant_can_set']);
     }
 
     public function test_get_entry_shows_bard_as_text_with_each_set_in_place(): void

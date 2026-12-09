@@ -13,6 +13,7 @@ use Statamic\Contracts\Assets\Asset as AssetContract;
 use Statamic\Contracts\Auth\User as StatamicUser;
 use Statamic\Facades\Asset;
 use Statamic\Facades\AssetContainer;
+use Statamic\Facades\Term;
 use Statamic\Fields\Blueprint;
 use Statamic\Fields\Field;
 use Throwable;
@@ -296,6 +297,12 @@ trait EditsFields
     protected function describeValue(Field $field, mixed $value): string
     {
         return match ($field->type()) {
+            'select', 'radio', 'button_group', 'checkboxes' => $value === null || $value === [] || $value === ''
+                ? '(empty)'
+                : collect((array) $value)->map(fn ($key) => $this->optionLabels($field)[(string) $key] ?? (string) $key)->implode(', '),
+            'terms' => $value === null || $value === [] || $value === ''
+                ? '(none)'
+                : collect((array) $value)->map(fn ($slug) => $this->termTitle($field, (string) $slug))->implode(', '),
             'bard' => BardContent::summary($value),
             'assets' => $value === null || $value === [] ? '(none)' : collect((array) $value)->map(fn ($path) => basename((string) $path))->implode(', '),
             default => $this->preview($value),
@@ -370,17 +377,17 @@ trait EditsFields
                 $list = is_array($value) ? $value : (is_string($string) && str_starts_with($string, '[') ? json_decode($string, true) : null);
                 $list ??= is_string($string) && $string !== '' ? array_map('trim', explode(',', $string)) : [];
 
-                return [$this->optionRefusal($field, $list) === null ? array_values($list) : null, $this->optionRefusal($field, $list)];
+                return $this->resolveOptions($field, (array) $list);
             case 'select':
             case 'radio':
             case 'button_group':
                 if ($field->type() === 'select' && $field->get('multiple')) {
-                    $list = is_array($value) ? $value : array_filter(array_map('trim', explode(',', (string) $string)));
-
-                    return [array_values($list), $this->optionRefusal($field, $list)];
+                    return $this->resolveOptions($field, is_array($value) ? $value : array_filter(array_map('trim', explode(',', (string) $string))));
                 }
 
-                return [$string === '' ? null : (string) $string, $string === '' || $string === null ? null : $this->optionRefusal($field, [(string) $string])];
+                [$keys, $error] = $this->resolveOptions($field, [(string) $string]);
+
+                return [$keys[0] ?? null, $error];
             case 'date':
                 if ($string === null || $string === '') {
                     return [null, null];
@@ -403,15 +410,85 @@ trait EditsFields
      */
     protected function optionRefusal(Field $field, array $values): ?string
     {
-        if ($field->get('taggable')) {
-            return null;
+        return $this->resolveOptions($field, $values)[1];
+    }
+
+    /**
+     * Option values from people or a CSV, as the keys the field stores.
+     * Each can be the key or the label, in any case ("For sale", "for
+     * sale" and "for_sale" all mean for_sale).
+     *
+     * @param  array<int, mixed>  $values
+     * @return array{0: ?list<string>, 1: ?string}
+     */
+    protected function resolveOptions(Field $field, array $values): array
+    {
+        $labels = $this->optionLabels($field);
+        $normalise = fn (string $value): string => preg_replace('/[\s_-]+/', ' ', mb_strtolower(trim($value)));
+        $lookup = [];
+
+        foreach ($labels as $key => $label) {
+            $lookup[$normalise((string) $key)] ??= (string) $key;
+            $lookup[$normalise((string) $label)] ??= (string) $key;
         }
 
-        $allowed = $this->optionKeys($field);
-        $wrong = array_values(array_diff(array_map('strval', $values), $allowed));
+        $keys = [];
+        $wrong = [];
 
-        return $wrong === [] ? null
-            : "\"{$field->display()}\" doesn't have the option ".implode(', ', array_map(fn ($v) => "\"{$v}\"", $wrong)).'. Choose from: '.implode(', ', $allowed).'.';
+        foreach ($values as $value) {
+            $value = trim((string) $value);
+
+            if ($value === '') {
+                continue;
+            }
+
+            if (isset($lookup[$normalise($value)])) {
+                $keys[] = $lookup[$normalise($value)];
+            } elseif ($field->get('taggable')) {
+                $keys[] = $value;
+            } else {
+                $wrong[] = $value;
+            }
+        }
+
+        if ($wrong !== []) {
+            return [null, "\"{$field->display()}\" doesn't have the option ".implode(', ', array_map(fn ($v) => "\"{$v}\"", $wrong)).'. Choose from: '.implode(', ', array_values($labels)).'.'];
+        }
+
+        return [array_values(array_unique($keys)), null];
+    }
+
+    /**
+     * A term's title from a terms field's stored value ("waterfront" or
+     * "tags::waterfront"), or the value itself.
+     */
+    protected function termTitle(Field $field, string $value): string
+    {
+        $taxonomies = array_values(array_filter((array) ($field->get('taxonomies') ?? $field->get('taxonomy') ?? [$field->handle()])));
+        $id = str_contains($value, '::') ? $value : ($taxonomies[0] ?? $field->handle()).'::'.$value;
+
+        return (string) (rescue(fn () => Term::find($id)?->title(), null, report: false) ?? $value);
+    }
+
+    /**
+     * A select-like field's options as key => label, whatever format the
+     * blueprint uses.
+     *
+     * @return array<string, string>
+     */
+    protected function optionLabels(Field $field): array
+    {
+        $options = (array) $field->get('options', []);
+
+        if (! array_is_list($options)) {
+            return collect($options)->mapWithKeys(fn ($label, $key) => [(string) $key => (string) ($label ?? $key)])->all();
+        }
+
+        return collect($options)->mapWithKeys(function ($option) {
+            $key = (string) (is_array($option) ? ($option['key'] ?? $option['value'] ?? '') : $option);
+
+            return [$key => (string) (is_array($option) ? ($option['value'] ?? $key) : $option)];
+        })->all();
     }
 
     /**

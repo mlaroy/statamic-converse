@@ -26,7 +26,7 @@ class PreviewCsvImport implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Preview a CSV import without changing anything: give the column-to-field mapping and the field that matches rows to existing entries, and get counts of new, updated, unchanged and skipped rows, with what changes and why rows are skipped. Show the person the preview before import_csv.';
+        return 'Preview a CSV import without changing anything: give the column-to-field mapping and the field that matches rows to existing entries, and get counts of new, updated, unchanged and skipped rows, with what changes and why rows are skipped. Any column can be mapped, including taxonomy terms (term names or slugs separated by commas, into the entry\'s terms field) and options (label or value). Show the person the preview before import_csv.';
     }
 
     public function handle(Request $request): Stringable|string

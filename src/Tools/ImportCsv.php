@@ -144,7 +144,7 @@ class ImportCsv extends WriteTool
             ],
             'new_entries' => $plan['publish'] ? 'published' : 'drafts',
             'create' => $list('create', fn ($row) => ['row' => $row['row'], 'title' => $row['title'], 'values' => collect($row['values'])->map(fn ($value, $handle) => $this->describeValue($plan['blueprint']->field($handle) ?? new Field($handle, []), $value))->all()]),
-            'update' => $list('update', fn ($row) => ['row' => $row['row'], 'entry' => $this->label($row['entry']), 'changes' => collect($row['changes'])->map(fn ($change) => "{$change['shown_before']} → {$change['shown_after']}")->all()]),
+            'update' => $list('update', fn ($row) => ['row' => $row['row'], 'entry' => $this->label($row['entry']), 'changes' => collect($row['changes'])->mapWithKeys(fn ($change) => [$change['label'] => "{$change['shown_before']} → {$change['shown_after']}"])->all()]),
             'skipped' => $rows->where('status', 'skipped')->take(50)->map(fn ($row) => ['row' => $row['row'], 'reason' => $row['reason']])->values()->all(),
         ];
     }
@@ -436,7 +436,7 @@ class ImportCsv extends WriteTool
             }
 
             $field = $blueprint->field($handle) ?? new Field($handle, []);
-            $changes[$handle] = ['before' => $before, 'after' => $after, 'shown_before' => $this->describeValue($field, $before), 'shown_after' => $this->describeValue($field, $after)];
+            $changes[$handle] = ['label' => (string) ($blueprint->field($handle)?->display() ?? $handle), 'before' => $before, 'after' => $after, 'shown_before' => $this->describeValue($field, $before), 'shown_after' => $this->describeValue($field, $after)];
         }
 
         if (isset($changes['slug']) && Entry::query()->where('collection', $entry->collectionHandle())->where('site', $entry->locale())->where('slug', $changes['slug']['after'])->first()) {
@@ -630,7 +630,7 @@ class ImportCsv extends WriteTool
     protected function line(array $row): string
     {
         return match ($row['status']) {
-            'update' => "• Row {$row['row']}: {$this->label($row['entry'])}: ".collect($row['changes'])->map(fn ($change, $handle) => "{$handle} {$change['shown_before']} → {$change['shown_after']}")->implode('; '),
+            'update' => "• Row {$row['row']}: {$this->label($row['entry'])}: ".collect($row['changes'])->map(fn ($change) => "{$change['label']}: {$change['shown_before']} → {$change['shown_after']}")->implode('; '),
             'create' => "• Row {$row['row']}: new \"{$row['title']}\"",
             default => "• Row {$row['row']} skipped: {$row['reason']}",
         };

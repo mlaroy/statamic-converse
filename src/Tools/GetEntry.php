@@ -113,7 +113,7 @@ class GetEntry implements Tool
                     default => $entry->get($field->handle()),
                 }),
                 'assistant_can_set' => match (true) {
-                    $field->type() === 'terms' => 'use tag_entries',
+                    $field->type() === 'terms' => 'with tag_entries, or as a CSV import column',
                     default => $this->fieldRefusal($blueprint, $field->handle()) === null,
                 },
             ])

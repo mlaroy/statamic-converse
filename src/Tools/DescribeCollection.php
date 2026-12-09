@@ -35,7 +35,7 @@ class DescribeCollection implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Describe a collection\'s fields (handle, type, required, options, and whether you can set them), its taxonomies and sites. Call this before create_entry or update_entry_fields. Blueprints can change at any time, so call it again rather than relying on an earlier answer, and before telling anyone a field doesn\'t exist.';
+        return 'Describe a collection\'s fields (handle, type, required, options as value => label, and whether you can set them; a terms field can be set with tag_entries or as a column in a CSV import), its taxonomies and sites. Call this before create_entry or update_entry_fields. Blueprints can change at any time, so call it again rather than relying on an earlier answer, and before telling anyone a field doesn\'t exist.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -73,7 +73,7 @@ class DescribeCollection implements Tool
                     'display' => $field->display(),
                     'type' => $field->type(),
                     'required' => $field->isRequired(),
-                    'options' => in_array($field->type(), ['select', 'radio', 'button_group', 'checkboxes'], true) ? $this->optionKeys($field) : null,
+                    'options' => in_array($field->type(), ['select', 'radio', 'button_group', 'checkboxes'], true) ? $this->optionLabels($field) : null,
                     'taxonomies' => $field->type() === 'terms' ? $this->fieldTaxonomies($field) : null,
                     'formatting' => $field->type() === 'bard' ? BardContent::buttons($field) : null,
                     'has_sets' => $field->type() === 'bard' && $field->get('sets') ? true : null,
@@ -81,7 +81,7 @@ class DescribeCollection implements Tool
                     'folder' => $field->type() === 'assets' ? ($field->get('folder') ?: null) : null,
                     'max_files' => $field->type() === 'assets' && $field->get('max_files') ? (int) $field->get('max_files') : null,
                     'instructions' => $field->get('instructions'),
-                    'assistant_can_set' => $field->type() === 'terms' ? 'use tag_entries' : $this->fieldRefusal($blueprint, $field->handle()) === null,
+                    'assistant_can_set' => $field->type() === 'terms' ? 'with tag_entries, or as a CSV import column' : $this->fieldRefusal($blueprint, $field->handle()) === null,
                 ], fn ($value) => $value !== null && $value !== ''))
                 ->values()
                 ->all() ?? [],

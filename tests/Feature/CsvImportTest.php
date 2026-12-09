@@ -115,7 +115,7 @@ CSV;
         $this->assertSame(['create' => 1, 'update' => 2, 'unchanged' => 1, 'skipped' => 2], $preview['counts']);
         $this->assertSame('drafts', $preview['new_entries']);
         $this->assertSame('Garden Suite', $preview['create'][0]['title']);
-        $this->assertSame(['price' => '100000 → 525000', 'status' => 'for_sale → sold', 'tags' => '(empty) → waterfront'], $preview['update'][0]['changes']);
+        $this->assertSame(['Price' => '100000 → 525000', 'Status' => 'For sale → Sold', 'Tags' => '(none) → Waterfront'], $preview['update'][0]['changes']);
         $skipped = collect($preview['skipped'])->pluck('reason', 'row');
         $this->assertStringContainsString("doesn't have the option \"gone\"", $skipped[5]);
         $this->assertSame('it has the same mls as row 2', $skipped[6]);
@@ -125,7 +125,7 @@ CSV;
     {
         // City Loft's price cell is blank: kept by default...
         $kept = collect($this->preview($this->arguments())['update'])->firstWhere('row', 4);
-        $this->assertSame(['status' => 'sold → for_sale', 'tags' => '(empty) → downtown'], $kept['changes']);
+        $this->assertSame(['Status' => 'Sold → For sale', 'Tags' => '(none) → Downtown'], $kept['changes']);
 
         // ...and cleared only when asked (then price is required, so the row is skipped).
         $cleared = collect($this->preview($this->arguments(['blank_cells' => 'clear']))['skipped'])->firstWhere('row', 4);
@@ -180,7 +180,7 @@ CSV;
         $reason = $this->as($this->editor(), fn () => (new ImportCsv)->shouldRequestApproval(new Request($this->arguments()))->reason);
 
         $this->assertStringStartsWith('Update 2 and create 1 entries in Listings from listings.csv; 2 rows skipped; 1 already up to date. New entries are saved as drafts.', $reason);
-        $this->assertStringContainsString('• Row 2: Harbour View [listings]: price 100000 → 525000; status for_sale → sold; tags (empty) → waterfront', $reason);
+        $this->assertStringContainsString('• Row 2: Harbour View [listings]: Price: 100000 → 525000; Status: For sale → Sold; Tags: (none) → Waterfront', $reason);
         $this->assertStringContainsString('• Row 3: new "Garden Suite"', $reason);
         $this->assertStringContainsString('• Row 5 skipped:', $reason);
     }
@@ -233,5 +233,30 @@ CSV;
         $this->assertNotContains(ImportCsv::class, $classes);
         $this->assertNotContains(InspectCsv::class, $classes);
         $this->assertNotContains(PreviewCsvImport::class, $classes);
+    }
+
+    public function test_cells_can_use_option_labels_and_term_titles(): void
+    {
+        $this->attachCsv("mls,status,tags\nA100,Sold,\"Waterfront, downtown\"\n");
+
+        $this->import([...$this->arguments(), 'mapping' => [
+            ['column' => 'mls', 'field' => 'mls'], ['column' => 'status', 'field' => 'status'], ['column' => 'tags', 'field' => 'tags'],
+        ]]);
+
+        $this->assertSame('sold', Entry::find('listings-harbour-view')->get('status'));
+        $this->assertSame(['waterfront', 'downtown'], Entry::find('listings-harbour-view')->get('tags'));
+    }
+
+    public function test_a_sandbox_like_tags_column_goes_in_the_same_batch(): void
+    {
+        // The sandbox's Listings: a terms field named tags, on a collection that uses the tags taxonomy.
+        $this->attachCsv("MLS,Title,Price,Status,Bedrooms,Tags\nA100,Harbour View,475000,pending,2,Waterfront\nA300,City Loft,599000,sold,3,Downtown\n");
+
+        $preview = $this->preview([...$this->arguments(), 'mapping' => [
+            ['column' => 'MLS', 'field' => 'mls'], ['column' => 'Title', 'field' => 'title'], ['column' => 'Price', 'field' => 'price'], ['column' => 'Tags', 'field' => 'tags'],
+        ]]);
+
+        $this->assertSame(2, $preview['counts']['update']);
+        $this->assertSame('(none) → Waterfront', $preview['update'][0]['changes']['Tags']);
     }
 }
