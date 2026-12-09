@@ -3,7 +3,22 @@
 // to make, newest first. All record text goes in slots or mustaches, never
 // a text prop, because Statamic renders those as HTML.
 import { Head, router } from '@statamic/cms/inertia';
-import { Badge, Button, Card, Description, Header, Heading, Select } from '@statamic/cms/ui';
+import {
+    Badge,
+    Button,
+    Card,
+    Description,
+    Header,
+    Heading,
+    Select,
+    Table,
+    TableCell,
+    TableColumn,
+    TableColumns,
+    TableRow,
+    TableRows,
+} from '@statamic/cms/ui';
+import { reactive } from 'vue';
 
 type Option = { value: string; label: string };
 
@@ -54,6 +69,9 @@ const outcomes: Record<ChangeRecord['outcome'], { label: string; color: string }
     pending: { label: 'Waiting for an answer', color: 'amber' },
     unanswered: { label: 'Not answered', color: 'default' },
 };
+
+// Which records have their entry changes shown.
+const open = reactive<Record<number, boolean>>({});
 
 function filter(key: keyof Filters, value: string | null): void {
     const query = { ...props.filters, [key]: value || null };
@@ -139,29 +157,45 @@ function where(entry: EntryChange): string {
 
             <Description v-if="record.error" class="text-red-700 dark:text-red-400">{{ record.error }}</Description>
 
-            <details v-if="record.entries.length" class="text-sm">
-                <summary class="cursor-pointer select-none text-gray-600 dark:text-gray-400">
+            <div v-if="record.entries.length" class="space-y-3">
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    inset
+                    :icon="open[record.id] ? 'chevron-down' : 'chevron-right'"
+                    :aria-expanded="open[record.id] ? 'true' : 'false'"
+                    :aria-controls="`change-${record.id}-entries`"
+                    @click="open[record.id] = !open[record.id]"
+                >
                     {{ record.planned ? 'Would have changed' : 'Changed' }} {{ record.entries.length }}
                     {{ record.entries.length === 1 ? 'entry' : 'entries' }}
-                </summary>
-                <div class="mt-2 space-y-3">
+                </Button>
+
+                <div v-if="open[record.id]" :id="`change-${record.id}-entries`" class="space-y-4">
                     <div v-for="(entry, index) in record.entries" :key="index" class="space-y-1">
-                        <div class="font-medium">
-                            <a v-if="entry.editUrl" :href="entry.editUrl" class="underline">{{ entry.title }}</a>
+                        <div class="text-sm font-medium text-gray-900 dark:text-gray-100">
+                            <a v-if="entry.editUrl" :href="entry.editUrl" class="underline decoration-gray-300 underline-offset-2 hover:decoration-current dark:decoration-gray-600">{{ entry.title }}</a>
                             <span v-else>{{ entry.title }}</span>
-                            <span v-if="where(entry)" class="text-gray-500"> [{{ where(entry) }}]</span>
-                            <span v-if="entry.workingCopy" class="text-gray-500"> (saved as a working copy)</span>
+                            <span v-if="where(entry)" class="font-normal text-gray-500 dark:text-gray-400"> [{{ where(entry) }}]</span>
+                            <span v-if="entry.workingCopy" class="font-normal text-gray-500 dark:text-gray-400"> (saved as a working copy)</span>
                         </div>
-                        <dl class="grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5">
-                            <template v-for="change in entry.changes" :key="change.field">
-                                <dt class="font-mono text-gray-600 dark:text-gray-400">{{ change.field }}</dt>
-                                <dd class="break-all whitespace-pre-wrap text-gray-500 line-through">{{ change.before ?? '(none)' }}</dd>
-                                <dd class="break-all whitespace-pre-wrap">{{ change.after ?? '(removed)' }}</dd>
-                            </template>
-                        </dl>
+                        <Table class="table-fixed">
+                            <TableColumns>
+                                <TableColumn class="w-1/5">Field</TableColumn>
+                                <TableColumn class="w-2/5">Before</TableColumn>
+                                <TableColumn class="w-2/5">After</TableColumn>
+                            </TableColumns>
+                            <TableRows>
+                                <TableRow v-for="change in entry.changes" :key="change.field">
+                                    <TableCell class="align-top font-mono text-xs text-gray-600 dark:text-gray-400">{{ change.field }}</TableCell>
+                                    <TableCell class="align-top break-words whitespace-pre-wrap text-gray-500 dark:text-gray-400">{{ change.before ?? '(none)' }}</TableCell>
+                                    <TableCell class="align-top break-words whitespace-pre-wrap text-gray-900 dark:text-gray-100">{{ change.after ?? '(removed)' }}</TableCell>
+                                </TableRow>
+                            </TableRows>
+                        </Table>
                     </div>
                 </div>
-            </details>
+            </div>
         </Card>
 
         <div v-if="props.previousUrl || props.nextUrl" class="flex justify-between">
