@@ -34,16 +34,28 @@ class ApprovedPlanTest extends TestCase
         $this->assertTrue(Entry::find('pages-about')->published());
     }
 
-    public function test_an_entry_changed_after_the_card_is_refused(): void
+    public function test_another_entry_turning_up_with_that_name_refuses_the_run(): void
     {
         $this->entry('pages', 'about', published: false);
         $request = new Request(['entries' => ['about']], 'call-drift');
 
         $this->as($this->super(), fn () => (new PublishEntries)->shouldRequestApproval($request));
-        Entry::find('pages-about')->set('title', 'Something else')->save();
+        $this->entry('articles', 'about', published: false);
 
-        $this->assertStringContainsString('This changed since you approved it', $this->publish($request)['error']);
+        $this->assertArrayHasKey('error', $this->publish($request));
         $this->assertFalse(Entry::find('pages-about')->published());
+    }
+
+    public function test_an_unrelated_edit_doesnt_stop_an_approved_publish(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $request = new Request(['entries' => ['about']], 'call-unrelated');
+
+        $this->as($this->super(), fn () => (new PublishEntries)->shouldRequestApproval($request));
+        Entry::find('pages-about')->set('title', 'About us')->save();
+        $this->publish($request);
+
+        $this->assertTrue(Entry::find('pages-about')->published());
     }
 
     public function test_a_refused_request_gets_no_card_and_never_writes_later(): void

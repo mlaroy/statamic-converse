@@ -167,22 +167,34 @@ abstract class WriteTool implements Approvable, Tool
     }
 
     /**
-     * A plan as a fingerprint: entries, assets, terms and globals by id and
-     * their current values, so any change to them shows.
+     * A plan as a fingerprint: what it changes (each field's before and
+     * after values, CSV rows and their status, the upload's destination and
+     * file) and which entries, assets, terms and globals by id. Other
+     * fields on the same entry may change meanwhile (another approved card
+     * in the same batch, say) without stopping it.
      */
     protected function fingerprint(mixed $plan): string
     {
-        return sha1((string) json_encode($this->normalise($plan)));
+        return sha1((string) json_encode($this->normalise($this->fingerprintPlan($plan))));
+    }
+
+    /**
+     * The parts of a plan that say what it does. Tools can leave out values
+     * worked out from things a sibling change may touch.
+     */
+    protected function fingerprintPlan(mixed $plan): mixed
+    {
+        return $plan;
     }
 
     protected function normalise(mixed $value): mixed
     {
         return match (true) {
             is_array($value) => array_map(fn ($item) => $this->normalise($item), $value),
-            $value instanceof EntryContract => ['entry', $value->id(), method_exists($value, 'getCurrentDirtyStateAttributes') ? $value->getCurrentDirtyStateAttributes() : $value->data()->all()],
-            $value instanceof AssetContract => ['asset', $value->id(), $value->size(), $value->data()->all()],
-            $value instanceof TermContract => ['term', $value->id(), $value->data()->all()],
-            $value instanceof Variables => ['globals', $value->id(), $value->data()->all()],
+            $value instanceof EntryContract => ['entry', $value->id()],
+            $value instanceof AssetContract => ['asset', $value->id(), $value->size()],
+            $value instanceof TermContract => ['term', $value->id()],
+            $value instanceof Variables => ['globals', $value->id()],
             $value instanceof UploadedFile => ['file', is_file($value->getPathname()) ? sha1_file($value->getPathname()) : null],
             $value instanceof Attachment => ['attachment', $value->reference()],
             $value instanceof Field => ['field', $value->handle()],
