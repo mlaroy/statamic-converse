@@ -128,7 +128,11 @@ class CsvFile
     protected static function toUtf8(string $contents): array
     {
         if (str_starts_with($contents, "\xEF\xBB\xBF")) {
-            return [substr($contents, 3), 'UTF-8 (with BOM)'];
+            $contents = substr($contents, 3);
+
+            return mb_check_encoding($contents, 'UTF-8')
+                ? [$contents, 'UTF-8 (with BOM)']
+                : [mb_convert_encoding($contents, 'UTF-8', 'Windows-1252'), 'Windows-1252'];
         }
 
         if (str_starts_with($contents, "\xFF\xFE") || str_starts_with($contents, "\xFE\xFF")) {

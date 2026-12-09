@@ -38,6 +38,13 @@ class CsvFileTest extends TestCase
         $this->assertSame("Caf\u{e9} Row", $file->rows[0]['title']);
     }
 
+    public function test_a_bom_in_front_of_windows_1252_still_reads(): void
+    {
+        $file = CsvFile::parse("\xEF\xBB\xBFtitle,city\nCaf\xe9,x\n");
+
+        $this->assertSame("Caf\u{e9}", $file->rows[0]['title']);
+    }
+
     public function test_tabs_and_pipes(): void
     {
         $this->assertSame("\t", CsvFile::parse("a\tb\n1\t2\n")->delimiter);
