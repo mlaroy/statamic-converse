@@ -205,7 +205,7 @@ class UpdateEntry extends WriteTool
                 'after' => $handle === 'date' ? $values['date'] : $after,
                 'stored' => $after,
                 'shown_before' => $this->describeValue($field, $before),
-                'shown_after' => $this->describeValue($field, $handle === 'date' ? $values['date'] : $after),
+                'shown_after' => $this->describeNewValue($field, $handle === 'date' ? $values['date'] : $after),
             ];
         }
 

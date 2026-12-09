@@ -16,6 +16,7 @@ use Cascadia\StatamicConverse\Tools\SearchAssets;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\TagEntries;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
+use Cascadia\StatamicConverse\Tools\UpdateAsset;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Cascadia\StatamicConverse\Tools\UpdateGlobals;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
@@ -160,6 +161,7 @@ return [
         RenameTerm::class,
         TagEntries::class,
         UploadAttachment::class,
+        UpdateAsset::class,
         UpdateGlobals::class,
     ],
 

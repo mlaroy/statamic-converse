@@ -10,6 +10,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Statamic\Facades\Asset;
+use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Entry;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Term;
@@ -172,7 +174,15 @@ class ChangeLogController
             return GlobalSet::findByHandle((string) $handle)?->in((string) $site);
         }
 
-        return Entry::find($id) ?? (str_contains($id, '::') ? Term::find($id) : null);
+        if ($entry = Entry::find($id)) {
+            return $entry;
+        }
+
+        if (str_contains($id, '::') && AssetContainer::find(strstr($id, '::', true))) {
+            return Asset::find($id);
+        }
+
+        return str_contains($id, '::') ? Term::find($id) : null;
     }
 
     protected function display(string $field, mixed $value): string

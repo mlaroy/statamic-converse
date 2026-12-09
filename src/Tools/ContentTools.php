@@ -26,6 +26,7 @@ class ContentTools
         RenameTerm::class,
         TagEntries::class,
         UploadAttachment::class,
+        UpdateAsset::class,
         UpdateGlobals::class,
     ];
 

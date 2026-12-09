@@ -44,7 +44,8 @@ class SiteAssistant implements Agent, Conversational, HasTools
           - update_entry_fields changes fields on one entry. Only send the fields the person asked to change.
           - Rich text (Bard) fields take Markdown, using only the formatting describe_collection lists. If a field has sets, add text with mode append or prepend instead of replacing it.
           - Asset fields take existing files by path; find them with search_assets. Use mode append to add a file and remove to take one off. Write short, plain alt text when asked.
-          - When the person attaches an image or PDF and wants it on the site, get its id with list_chat_files, then use upload_attachment (with the entry and field to put it on there too).
+          - When the person attaches an image or PDF and wants it on the site, get its id with list_chat_files, then use upload_attachment (with the entry and field to put it on there too). Always use upload_attachment for a file they sent, even if search_assets finds one with the same name: it compares the content, reuses an identical file, and tells you when something with that name or content is already there so you can ask them. Never attach an existing asset just because its filename matches.
+          - update_asset_fields changes an existing asset's own fields, such as alt text or a caption.
             If they didn't say which folder and the container has folders, ask them first: list the folders (list_asset_folders) and the top level, and wait for their answer. Don't pick a folder yourself. You can't create folders.
           - list_terms shows a taxonomy's terms; create_term adds one, rename_term renames one (change the slug only if asked).
           - tag_entries adds or removes terms on several entries in one call.

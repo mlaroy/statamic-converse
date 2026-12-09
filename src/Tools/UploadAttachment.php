@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\AssetFingerprint;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Support\ChatFiles;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
@@ -16,6 +17,7 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\ThreadContext;
 use Statamic\Assets\AssetUploader;
+use Statamic\Assets\UploadedReplacementFile;
 use Statamic\Contracts\Assets\Asset as AssetContract;
 use Statamic\Contracts\Assets\AssetContainer as ContainerContract;
 use Statamic\Contracts\Auth\User as StatamicUser;
@@ -47,7 +49,7 @@ class UploadAttachment extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. If the person didn\'t say which folder and the container has folders, ask them first (list_asset_folders). Alt text is optional; write a short, plain description for images.';
+        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. It compares the file\'s content with the library: an identical file with the same name is reused instead of uploaded again, and anything else already there comes back as a question to ask the person. If the person didn\'t say which folder and the container has folders, ask them first (list_asset_folders). Alt text is optional; write a short, plain description for images.';
     }
 
     protected function approvalReason(Request $request): string
@@ -65,9 +67,13 @@ class UploadAttachment extends WriteTool
             return $heading."\n\nThis will be refused: {$plan}";
         }
 
-        $lines = [
-            "Upload {$plan['filename']} (".Str::fileSizeForHumans($plan['size'], 0).') to '.$this->destination($plan['container'], $plan['path']),
-        ];
+        $size = Str::fileSizeForHumans($plan['size'], 0);
+
+        $lines = [match ($plan['action']) {
+            'reuse' => "Uses {$plan['path']}, already in the library (".($plan['same_content'] ? 'same file' : 'existing file').')',
+            'replace' => "Replace the file at {$this->destination($plan['container'], $plan['path'])} with {$plan['filename']} ({$size}). Every page that uses it will show the new file.",
+            default => "Upload {$plan['filename']} ({$size}) to {$this->destination($plan['container'], $plan['path'])} (new upload)",
+        }];
 
         if ($plan['entry']) {
             $lines[] = 'Add it to '.$plan['field']->display().' on '.$this->label($plan['entry']).($plan['replaces'] ? ', replacing '.implode(', ', array_map('basename', $plan['replaces'])) : '');
@@ -77,7 +83,7 @@ class UploadAttachment extends WriteTool
             $lines[] = "Alt text: {$plan['alt']}";
         }
 
-        @unlink($plan['file']->getPathname());
+        $this->cleanUp($plan);
 
         return implode("\n", $lines);
     }
@@ -91,17 +97,21 @@ class UploadAttachment extends WriteTool
             return [];
         }
 
-        $changes = [[
-            'subject' => ['id' => "{$plan['container']->handle()}::{$plan['path']}", 'title' => $plan['filename'], 'collection' => $plan['container']->handle()],
-            'before' => [],
-            'after' => array_filter(['path' => $plan['path'], 'size' => $plan['size'], 'alt' => $plan['alt']], fn ($v) => $v !== null),
-        ]];
+        $changes = [];
+
+        if ($plan['action'] !== 'reuse' || $plan['alt'] !== null) {
+            $changes[] = [
+                'subject' => ['id' => "{$plan['container']->handle()}::{$plan['path']}", 'title' => $plan['path'], 'collection' => $plan['container']->handle()],
+                'before' => $plan['action'] === 'upload' ? [] : array_filter(['size' => $plan['existing']?->size(), 'alt' => $plan['existing']?->get('alt')], fn ($v) => $v !== null),
+                'after' => array_filter(['path' => $plan['path'], 'size' => $plan['action'] === 'reuse' ? null : $plan['size'], 'alt' => $plan['alt']], fn ($v) => $v !== null),
+            ];
+        }
 
         if ($plan['entry']) {
             $changes[] = ['entry' => $plan['entry'], 'after' => [$plan['field']->handle() => $plan['value']]];
         }
 
-        @unlink($plan['file']->getPathname());
+        $this->cleanUp($plan);
 
         return $changes;
     }
@@ -122,22 +132,31 @@ class UploadAttachment extends WriteTool
 
         /** @var ContainerContract $container */
         $container = $plan['container'];
+        $before = $plan['existing'] ? array_filter(['size' => $plan['existing']->size(), 'alt' => $plan['existing']->get('alt')], fn ($v) => $v !== null) : [];
 
-        $asset = $container->makeAsset($plan['path'])->upload($plan['file']);
+        $asset = match ($plan['action']) {
+            'reuse' => $plan['existing'],
+            'replace' => $plan['existing']->reupload(new UploadedReplacementFile($plan['file'])),
+            default => $container->makeAsset($plan['path'])->upload($plan['file']),
+        };
+
+        $this->cleanUp($plan);
 
         if (! $asset instanceof AssetContract) {
             return $this->error('Statamic didn\'t accept the upload. Nothing was uploaded.');
         }
 
-        if ($plan['alt'] !== null) {
+        if ($plan['alt'] !== null && $asset->get('alt') !== $plan['alt']) {
             $asset->set('alt', $plan['alt'])->save();
         }
 
-        Container::getInstance()->make(ChangeRecorder::class)->note(
-            ['id' => $asset->id(), 'title' => $asset->basename(), 'collection' => $container->handle()],
-            [],
-            array_filter(['path' => $asset->path(), 'size' => $asset->size(), 'alt' => $plan['alt']], fn ($v) => $v !== null),
-        );
+        if ($plan['action'] !== 'reuse' || $plan['alt'] !== null) {
+            Container::getInstance()->make(ChangeRecorder::class)->note(
+                ['id' => $asset->id(), 'title' => $asset->path(), 'collection' => $container->handle()],
+                $plan['action'] === 'upload' ? [] : $before,
+                array_filter(['path' => $asset->path(), 'size' => $plan['action'] === 'reuse' ? null : $asset->size(), 'alt' => $plan['alt']], fn ($v) => $v !== null),
+            );
+        }
 
         $savedAs = null;
 
@@ -147,7 +166,12 @@ class UploadAttachment extends WriteTool
         }
 
         return json_encode(array_filter([
-            'uploaded' => ['id' => $asset->id(), 'path' => $asset->path(), 'url' => $asset->absoluteUrl()],
+            match ($plan['action']) {
+                'reuse' => 'reused',
+                'replace' => 'replaced',
+                default => 'uploaded',
+            } => ['id' => $asset->id(), 'path' => $asset->path(), 'url' => $asset->absoluteUrl()],
+            'note' => $plan['action'] === 'reuse' && $plan['same_content'] ? 'This file was already in the library, so it wasn\'t uploaded again.' : null,
             'entry' => $plan['entry'] ? $this->summarize($plan['entry']) : null,
             'saved_as' => $savedAs,
             'by' => $this->userName($user),
@@ -210,6 +234,39 @@ class UploadAttachment extends WriteTool
             return 'Say which asset container to upload to.';
         }
 
+        if (! Gate::forUser($user)->allows('view', $container)) {
+            return "{$this->userName($user)} can't see {$container->title()} assets.";
+        }
+
+        try {
+            $contents = $attachment->contents();
+        } catch (Throwable) {
+            return 'That file is no longer available. Ask the person to attach it again.';
+        }
+
+        $conflict = strtolower(trim((string) ($request['on_conflict'] ?? '')));
+
+        // The filename, made safe the way the control panel does it.
+        $original = (string) ($attachment->name() ?: basename((string) $attachment->path()));
+        $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
+        $wantedName = trim((string) ($request['filename'] ?? ''));
+        $filename = AssetUploader::getSafeFilename($wantedName !== ''
+            ? pathinfo($wantedName, PATHINFO_FILENAME).($extension !== '' ? ".{$extension}" : '')
+            : $original);
+
+        // The same file may already be in the library: compare content, never just names.
+        $same = AssetFingerprint::matches([$container], AssetFingerprint::of($contents), strlen($contents))
+            ->filter(fn (AssetContract $asset): bool => Gate::forUser($user)->allows('view', $asset));
+        $sameName = $same->first(fn (AssetContract $asset): bool => $asset->basename() === $filename);
+
+        if ($sameName || ($same->isNotEmpty() && $conflict === 'use_existing')) {
+            return $this->reusing($user, $request, $sameName ?? $same->first(), true, $entry, $field, $container);
+        }
+
+        if ($same->isNotEmpty() && $conflict !== 'keep_both') {
+            return 'This file is already in the library as '.$same->map(fn (AssetContract $asset) => $asset->path())->take(3)->implode(', ').' (the same content, under another name). Tell the person, and ask whether to use that file (on_conflict "use_existing") or upload another copy (on_conflict "keep_both").';
+        }
+
         if (! Gate::forUser($user)->allows('store', [AssetContract::class, $container])) {
             return "{$this->userName($user)} doesn't have permission to upload {$container->title()} assets in the control panel.";
         }
@@ -229,26 +286,44 @@ class UploadAttachment extends WriteTool
             return "{$container->title()} has no folder \"{$folder}\". The assistant can't create folders yet, so pick an existing one (list_asset_folders), or create it in the control panel first.";
         }
 
-        // The filename, made safe the way the control panel does it.
-        $original = (string) ($attachment->name() ?: basename((string) $attachment->path()));
-        $extension = strtolower(pathinfo($original, PATHINFO_EXTENSION));
-        $wantedName = trim((string) ($request['filename'] ?? ''));
-        $filename = AssetUploader::getSafeFilename($wantedName !== ''
-            ? pathinfo($wantedName, PATHINFO_FILENAME).($extension !== '' ? ".{$extension}" : '')
-            : $original);
         $path = ltrim(($folder !== '' ? $folder.'/' : '').$filename, '/');
+        $action = 'upload';
+        $existing = $container->asset($path);
 
-        if ($container->asset($path)) {
-            return "There's already a file at {$path} in {$container->title()}. Give it another filename, or use the existing one with update_entry_fields.";
+        // A different file already has this name here.
+        if ($existing) {
+            switch ($conflict) {
+                case 'keep_both':
+                    $base = pathinfo($filename, PATHINFO_FILENAME);
+
+                    for ($i = 2; $container->asset($path); $i++) {
+                        $filename = "{$base}-{$i}".($extension !== '' ? ".{$extension}" : '');
+                        $path = ltrim(($folder !== '' ? $folder.'/' : '').$filename, '/');
+                    }
+
+                    $existing = null;
+                    break;
+                case 'replace':
+                    if (! Gate::forUser($user)->allows('reupload', $existing)) {
+                        return "{$this->userName($user)} doesn't have permission to replace {$container->title()} files (it needs edit and upload).";
+                    }
+
+                    if (strtolower($existing->extension()) !== $extension) {
+                        return "{$path} is a .{$existing->extension()} file, so it can only be replaced by another .{$existing->extension()} file.";
+                    }
+
+                    $action = 'replace';
+                    break;
+                case 'use_existing':
+                    return $this->reusing($user, $request, $existing, false, $entry, $field, $container);
+                default:
+                    return "There's already a different file at {$path} in {$container->title()}. Ask the person whether to keep both (on_conflict \"keep_both\", the new one gets a numbered name), replace the existing file (on_conflict \"replace\"; every page using it will show the new file), or use the existing file (on_conflict \"use_existing\").";
+            }
         }
 
         // The container's own upload rules.
-        try {
-            $temporary = tempnam(sys_get_temp_dir(), 'converse-upload-');
-            file_put_contents($temporary, $attachment->contents());
-        } catch (Throwable) {
-            return 'That file is no longer available. Ask the person to attach it again.';
-        }
+        $temporary = tempnam(sys_get_temp_dir(), 'converse-upload-');
+        file_put_contents($temporary, $contents);
 
         $file = new UploadedFile($temporary, $filename, $attachment->mimeType(), null, true);
         $rules = collect($container->validationRules())->map(fn ($rule) => \Facades\Statamic\Fields\Validator::parse($rule))->all();
@@ -266,30 +341,19 @@ class UploadAttachment extends WriteTool
             return "{$container->title()} assets have no alt text field.";
         }
 
-        $value = null;
-        $stored = null;
-        $replaces = [];
+        $placement = $this->placement($entry, $field, $path);
 
-        if ($entry) {
-            $old = array_values(array_filter((array) $entry->get($field->handle())));
-            $max = (int) $field->get('max_files');
+        if (is_string($placement)) {
+            @unlink($temporary);
 
-            if ($max === 1) {
-                $replaces = $old;
-                $new = [$path];
-            } else {
-                $new = [...$old, $path];
-
-                if ($max > 0 && count($new) > $max) {
-                    return "\"{$field->display()}\" already holds {$max} ".Str::plural('file', $max).', so remove one first.';
-                }
-            }
-
-            $value = $new;
-            $stored = $max === 1 ? $path : $new;
+            return $placement;
         }
 
         return [
+            ...$placement,
+            'action' => $action,
+            'existing' => $existing,
+            'same_content' => false,
             'attachment' => $attachment,
             'file' => $file,
             'filename' => $filename,
@@ -299,10 +363,96 @@ class UploadAttachment extends WriteTool
             'alt' => $alt,
             'entry' => $entry,
             'field' => $field,
-            'value' => $value,
-            'stored' => $stored,
-            'replaces' => $replaces,
         ];
+    }
+
+    /**
+     * Using a file already in the library instead of uploading.
+     *
+     * @return array<string, mixed>|string
+     */
+    protected function reusing(StatamicUser $user, Request $request, AssetContract $asset, bool $sameContent, ?EntryContract $entry, ?Field $field, ContainerContract $container): array|string
+    {
+        $alt = filled($request['alt'] ?? null) ? trim((string) $request['alt']) : null;
+
+        if (! $entry && $alt === null) {
+            return "It's already in the library as {$asset->path()}".($sameContent ? ' (the same file)' : '').', so there\'s nothing to upload. Tell the person, and use that path if they want it on an entry.';
+        }
+
+        if ($alt !== null && $asset->get('alt') !== $alt) {
+            if (! $container->blueprint()?->hasField('alt')) {
+                return "{$container->title()} assets have no alt text field.";
+            }
+
+            if (! Gate::forUser($user)->allows('edit', $asset)) {
+                return "{$this->userName($user)} doesn't have permission to edit {$container->title()} assets, so the alt text can't be set.";
+            }
+        } else {
+            $alt = null;
+        }
+
+        $placement = $this->placement($entry, $field, $asset->path());
+
+        if (is_string($placement)) {
+            return $placement;
+        }
+
+        return [
+            ...$placement,
+            'action' => 'reuse',
+            'existing' => $asset,
+            'same_content' => $sameContent,
+            'attachment' => null,
+            'file' => null,
+            'filename' => $asset->basename(),
+            'size' => (int) $asset->size(),
+            'container' => $container,
+            'path' => $asset->path(),
+            'alt' => $alt,
+            'entry' => $entry,
+            'field' => $field,
+        ];
+    }
+
+    /**
+     * Where the file goes on the entry's field, if there's an entry.
+     *
+     * @return array{value: mixed, stored: mixed, replaces: list<string>}|string
+     */
+    protected function placement(?EntryContract $entry, ?Field $field, string $path): array|string
+    {
+        if (! $entry) {
+            return ['value' => null, 'stored' => null, 'replaces' => []];
+        }
+
+        $old = array_values(array_filter((array) $entry->get($field->handle())));
+        $max = (int) $field->get('max_files');
+
+        if (in_array($path, $old, true)) {
+            return "{$this->label($entry)} already has {$path} in \"{$field->display()}\".";
+        }
+
+        if ($max === 1) {
+            return ['value' => [$path], 'stored' => $path, 'replaces' => $old];
+        }
+
+        $new = [...$old, $path];
+
+        if ($max > 0 && count($new) > $max) {
+            return "\"{$field->display()}\" already holds {$max} ".Str::plural('file', $max).', so remove one first.';
+        }
+
+        return ['value' => $new, 'stored' => $new, 'replaces' => []];
+    }
+
+    /**
+     * @param  array<string, mixed>  $plan
+     */
+    protected function cleanUp(array $plan): void
+    {
+        if (($plan['file'] ?? null) instanceof UploadedFile && is_file($plan['file']->getPathname())) {
+            @unlink($plan['file']->getPathname());
+        }
     }
 
     /**
@@ -344,6 +494,7 @@ class UploadAttachment extends WriteTool
             'folder' => $schema->string()->description('The folder the person chose, e.g. "logos", or "/" for the top level. Ask them if they didn\'t say and the container has folders (list_asset_folders). With an entry field that has its own folder, leave it out.'),
             'filename' => $schema->string()->description('A new filename, only if the person asked for one.'),
             'alt' => $schema->string()->description('Alt text for an image: a short, plain description.'),
+            'on_conflict' => $schema->string()->enum(['keep_both', 'replace', 'use_existing'])->description('Only after asking the person, when this tool said the file or its name is already in the library.'),
         ];
     }
 }

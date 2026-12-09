@@ -31,7 +31,7 @@ class SearchAssets implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Find existing assets (images, PDFs...) by filename, folder or alt text. Use the path or id it returns to put an asset on an entry with update_entry_fields or create_entry.';
+        return 'Find existing assets (images, PDFs...) by filename, folder or alt text. Use the path or id it returns to put an asset on an entry with update_entry_fields or create_entry. For a file the person sent in this chat, use upload_attachment instead: a matching filename doesn\'t mean it\'s the same file.';
     }
 
     public function handle(Request $request): Stringable|string

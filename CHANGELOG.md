@@ -11,6 +11,8 @@
 - Pro: rich text and files. Bard fields take Markdown (only the formatting each field offers; fields with sets can be added to but not replaced), Assets fields take existing files with the field's own rules, `search_assets` finds files, `list_chat_files` lists what was attached in the chat, and `upload_attachment` saves an image or PDF from the chat as an asset and can put it on an entry, all through approval cards.
 - Pro: everyone who can use the assistant sees their own changes in the change log. The "view converse changes" permission now means seeing everyone's.
 - Pro: globals. `list_globals`, `get_globals` and `update_global_fields` read and change global sets with the same field types and checks as entries, one site at a time, with inherited values marked and the change log linking to the set.
+- Pro: `update_asset_fields` edits an existing asset's own fields, such as alt text or a caption.
+- Pro: uploads from the chat check the library for the same file first. An identical file is reused; a matching name or matching content is turned into a question (use the existing file, keep both, or replace). Cards say "existing file" or "new upload".
 - Pro: `upload_attachment` asks which folder to use when the person didn't say and the container has folders, with `list_asset_folders` to list them. The card shows the destination as a path.
 - Pro: `get_entry` shows Bard content as readable text with each set in place (type, name, id and its values; nested content summarised).
 - `get_entry` lists every field in the entry's blueprint, empty ones included, so the bot doesn't mistake an empty field for a missing one.

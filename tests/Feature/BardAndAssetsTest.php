@@ -235,7 +235,7 @@ class BardAndAssetsTest extends TestCase
         $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('photos', 'listings/one.jpg', ['alt' => 'The front porch'])], $editor);
         $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('photos', 'listings/one.jpg', ['alt' => 'The front porch'])], $editor);
 
-        $this->assertStringContainsString("• Photos: (none) → one.jpg\n• Alt text on one.jpg: (empty) → The front porch", $reason);
+        $this->assertStringContainsString("• Photos: (none) → one.jpg (existing file)\n• Alt text on one.jpg: (empty) → The front porch", $reason);
         $this->assertSame('The front porch', Asset::find('assets::listings/one.jpg')->get('alt'));
     }
 
@@ -277,7 +277,7 @@ class BardAndAssetsTest extends TestCase
         $result = $this->tool(UploadAttachment::class, $arguments, $uploader);
 
         $this->assertStringStartsWith('Upload front-porch!.png (', $reason);
-        $this->assertStringContainsString("to Assets › listings › front-porch!.png\nAdd it to Photos on Harbour View [listings]\nAlt text: The front porch", $reason);
+        $this->assertStringContainsString("to Assets › listings › front-porch!.png (new upload)\nAdd it to Photos on Harbour View [listings]\nAlt text: The front porch", $reason);
         $this->assertSame('assets::listings/front-porch!.png', $result['uploaded']['id']);
         $this->assertTrue(Storage::disk('assets')->exists('listings/front-porch!.png'));
         $this->assertSame('The front porch', Asset::find('assets::listings/front-porch!.png')->get('alt'));
@@ -293,7 +293,7 @@ class BardAndAssetsTest extends TestCase
         $this->assertStringContainsString("doesn't have permission to upload Assets assets", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'])['error']);
         $this->assertStringContainsString("There's no file [att-9]", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-9', 'container' => 'assets'], $uploader)['error']);
         $this->attach('one.jpg', 'jpeg bytes', 'image/jpeg');
-        $this->assertStringContainsString('already a file at listings/one.jpg', $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], $uploader)['error']);
+        $this->assertStringContainsString('already a different file at listings/one.jpg', $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], $uploader)['error']);
 
         $this->attach('tool.php', '<?php echo 1;', 'text/x-php');
         $this->assertStringContainsString("won't take tool.php", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader)['error']);
@@ -370,8 +370,8 @@ class BardAndAssetsTest extends TestCase
         $this->attach('badge.png');
         $uploader = $this->lister('uploader', ['upload assets assets']);
 
-        $this->assertSame('Upload badge.png (68 B) to Assets › elsewhere › badge.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'elsewhere'], $uploader));
-        $this->assertSame('Upload badge.png (68 B) to Assets › badge.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'top level'], $uploader));
+        $this->assertSame('Upload badge.png (68 B) to Assets › elsewhere › badge.png (new upload)', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'elsewhere'], $uploader));
+        $this->assertSame('Upload badge.png (68 B) to Assets › badge.png (new upload)', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'top level'], $uploader));
 
         $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader);
         $this->assertTrue(Storage::disk('assets')->exists('badge.png'));

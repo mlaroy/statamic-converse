@@ -192,7 +192,7 @@ class UpdateGlobals extends WriteTool
                 'after' => $after,
                 'inherited' => $inherited,
                 'shown_before' => $this->describeValue($field, $before),
-                'shown_after' => $this->describeValue($field, $after),
+                'shown_after' => $this->describeNewValue($field, $after),
             ];
         }
 

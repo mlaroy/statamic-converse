@@ -276,6 +276,21 @@ trait EditsFields
     }
 
     /**
+     * The new value for an approval card. Asset fields say the files are
+     * ones already in the library, so nobody mistakes them for an upload.
+     */
+    protected function describeNewValue(Field $field, mixed $value): string
+    {
+        $shown = $this->describeValue($field, $value);
+
+        if ($field->type() !== 'assets' || $value === null || $value === []) {
+            return $shown;
+        }
+
+        return $shown.' ('.(count((array) $value) === 1 ? 'existing file' : 'existing files').')';
+    }
+
+    /**
      * A value for an approval card, by fieldtype.
      */
     protected function describeValue(Field $field, mixed $value): string
