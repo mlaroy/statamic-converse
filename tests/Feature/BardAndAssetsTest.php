@@ -9,6 +9,7 @@ use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\CreateEntry;
+use Cascadia\StatamicConverse\Tools\ListAssetFolders;
 use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\SearchAssets;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
@@ -276,7 +277,7 @@ class BardAndAssetsTest extends TestCase
         $result = $this->tool(UploadAttachment::class, $arguments, $uploader);
 
         $this->assertStringStartsWith('Upload front-porch!.png (', $reason);
-        $this->assertStringContainsString("to Assets: listings/front-porch!.png\nAdd it to Photos on Harbour View [listings]\nAlt text: The front porch", $reason);
+        $this->assertStringContainsString("to Assets › listings › front-porch!.png\nAdd it to Photos on Harbour View [listings]\nAlt text: The front porch", $reason);
         $this->assertSame('assets::listings/front-porch!.png', $result['uploaded']['id']);
         $this->assertTrue(Storage::disk('assets')->exists('listings/front-porch!.png'));
         $this->assertSame('The front porch', Asset::find('assets::listings/front-porch!.png')->get('alt'));
@@ -295,7 +296,7 @@ class BardAndAssetsTest extends TestCase
         $this->assertStringContainsString('already a file at listings/one.jpg', $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], $uploader)['error']);
 
         $this->attach('tool.php', '<?php echo 1;', 'text/x-php');
-        $this->assertStringContainsString("won't take tool.php", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'], $uploader)['error']);
+        $this->assertStringContainsString("won't take tool.php", $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader)['error']);
         $this->assertFalse(Storage::disk('assets')->exists('tool.php'));
     }
 
@@ -349,5 +350,59 @@ class BardAndAssetsTest extends TestCase
 
         $this->assertSame('assets::listings/porch.png', $result['uploaded']['id']);
         $this->assertTrue(Storage::disk('assets')->exists('listings/porch.png'));
+    }
+
+    public function test_without_a_folder_the_assistant_is_told_to_ask_first(): void
+    {
+        $this->attach('logo.png');
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+
+        $missing = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'], $uploader);
+        $card = $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets'], $uploader);
+
+        $this->assertStringContainsString('Ask the person which folder in Assets it should go in before uploading: the top level (folder "/") or elsewhere, listings', $missing['error']);
+        $this->assertStringContainsString('This will be refused: Ask the person which folder', $card);
+        $this->assertFalse(Storage::disk('assets')->exists('logo.png'));
+    }
+
+    public function test_a_named_folder_or_the_top_level_is_used_as_is(): void
+    {
+        $this->attach('badge.png');
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+
+        $this->assertSame('Upload badge.png (68 B) to Assets › elsewhere › badge.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'elsewhere'], $uploader));
+        $this->assertSame('Upload badge.png (68 B) to Assets › badge.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'top level'], $uploader));
+
+        $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader);
+        $this->assertTrue(Storage::disk('assets')->exists('badge.png'));
+    }
+
+    public function test_a_folder_that_doesnt_exist_isnt_created(): void
+    {
+        $this->attach('logo.png');
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+
+        $result = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'logos'], $uploader);
+
+        $this->assertStringContainsString('Assets has no folder "logos". The assistant can\'t create folders yet', $result['error']);
+        $this->assertFalse(Storage::disk('assets')->exists('logos/logo.png'));
+    }
+
+    public function test_an_entry_field_with_its_own_folder_doesnt_need_asking(): void
+    {
+        $this->attach('porch.png');
+        $this->listing('harbour-view');
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+
+        $this->assertStringStartsWith('Upload porch.png (68 B) to Assets › listings › porch.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], $uploader));
+        // Hero has no folder of its own, so it asks.
+        $this->assertStringContainsString('Ask the person which folder', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'], $uploader));
+    }
+
+    public function test_list_asset_folders_shows_the_top_level_and_every_folder(): void
+    {
+        $result = json_decode($this->as($this->lister(), fn () => (new ListAssetFolders)->handle(new Request([]))), true);
+
+        $this->assertSame([['handle' => 'assets', 'title' => 'Assets', 'folders' => ['/', 'elsewhere', 'listings']]], $result['containers']);
     }
 }

@@ -45,6 +45,7 @@ class SiteAssistant implements Agent, Conversational, HasTools
           - Rich text (Bard) fields take Markdown, using only the formatting describe_collection lists. If a field has sets, add text with mode append or prepend instead of replacing it.
           - Asset fields take existing files by path; find them with search_assets. Use mode append to add a file and remove to take one off. Write short, plain alt text when asked.
           - When the person attaches an image or PDF and wants it on the site, get its id with list_chat_files, then use upload_attachment (with the entry and field to put it on there too).
+            If they didn't say which folder and the container has folders, ask them first: list the folders (list_asset_folders) and the top level, and wait for their answer. Don't pick a folder yourself. You can't create folders.
           - list_terms shows a taxonomy's terms; create_term adds one, rename_term renames one (change the slug only if asked).
           - tag_entries adds or removes terms on several entries in one call.
           Fields can be added at any time. Never say a field doesn't exist unless describe_collection, called just now, says so; get_entry also lists every field, empty ones included.

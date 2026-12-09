@@ -47,7 +47,7 @@ class UploadAttachment extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. Alt text is optional; write a short, plain description for images.';
+        return 'Save a file the person attached in this chat as an asset, by the id from list_chat_files (or the attachment_id on its <attachment> tag). Give an entry and its Assets field to put it there too, all in one approval. If the person didn\'t say which folder and the container has folders, ask them first (list_asset_folders). Alt text is optional; write a short, plain description for images.';
     }
 
     protected function approvalReason(Request $request): string
@@ -66,7 +66,7 @@ class UploadAttachment extends WriteTool
         }
 
         $lines = [
-            "Upload {$plan['filename']} (".Str::fileSizeForHumans($plan['size'], 0).") to {$plan['container']->title()}: {$plan['path']}",
+            "Upload {$plan['filename']} (".Str::fileSizeForHumans($plan['size'], 0).') to '.$this->destination($plan['container'], $plan['path']),
         ];
 
         if ($plan['entry']) {
@@ -192,9 +192,10 @@ class UploadAttachment extends WriteTool
             }
 
             $container = $this->assetContainerFor($field);
-            $folder = trim((string) ($request['folder'] ?? '') ?: (string) $field->get('folder'), '/');
+            $fieldFolder = trim((string) $field->get('folder'), '/');
+            $folder = $this->chosenFolder($request) ?? ($fieldFolder !== '' ? $fieldFolder : null);
 
-            if ($field->get('restrict') && ($fieldFolder = trim((string) $field->get('folder'), '/')) !== '' && $folder !== $fieldFolder && ! Str::startsWith($folder, $fieldFolder.'/')) {
+            if ($field->get('restrict') && $fieldFolder !== '' && $folder !== $fieldFolder && ! Str::startsWith((string) $folder, $fieldFolder.'/')) {
                 return "\"{$field->display()}\" only takes files from the {$fieldFolder} folder.";
             }
         } else {
@@ -202,7 +203,7 @@ class UploadAttachment extends WriteTool
             $container = $wanted !== ''
                 ? AssetContainer::all()->first(fn (ContainerContract $container) => $container->handle() === $wanted || strcasecmp($container->title(), $wanted) === 0)
                 : (AssetContainer::all()->count() === 1 ? AssetContainer::all()->first() : null);
-            $folder = trim((string) ($request['folder'] ?? ''), '/');
+            $folder = $this->chosenFolder($request);
         }
 
         if (! $container) {
@@ -211,6 +212,21 @@ class UploadAttachment extends WriteTool
 
         if (! Gate::forUser($user)->allows('store', [AssetContract::class, $container])) {
             return "{$this->userName($user)} doesn't have permission to upload {$container->title()} assets in the control panel.";
+        }
+
+        // Where in the container: the person decides, unless there's only the top level.
+        $folders = $container->folders()->sort()->values();
+
+        if ($folder === null) {
+            if ($folders->isNotEmpty()) {
+                return "Ask the person which folder in {$container->title()} it should go in before uploading: the top level (folder \"/\") or ".$folders->take(20)->implode(', ').($folders->count() > 20 ? ' (list_asset_folders has them all)' : '').'. Then call this again with that folder.';
+            }
+
+            $folder = '';
+        }
+
+        if ($folder !== '' && ! $folders->contains($folder)) {
+            return "{$container->title()} has no folder \"{$folder}\". The assistant can't create folders yet, so pick an existing one (list_asset_folders), or create it in the control panel first.";
         }
 
         // The filename, made safe the way the control panel does it.
@@ -289,6 +305,35 @@ class UploadAttachment extends WriteTool
         ];
     }
 
+    /**
+     * The folder the request names: "" for the top level, null when it
+     * doesn't say (so the person gets asked).
+     */
+    protected function chosenFolder(Request $request): ?string
+    {
+        $folder = $request['folder'] ?? null;
+
+        if ($folder === null) {
+            return null;
+        }
+
+        $folder = trim((string) $folder);
+
+        if (in_array(strtolower($folder), ['/', 'top', 'top level', 'root'], true)) {
+            return '';
+        }
+
+        return $folder === '' ? null : trim($folder, '/');
+    }
+
+    /**
+     * "Assets › logos › cascadia-logo.png"
+     */
+    protected function destination(ContainerContract $container, string $path): string
+    {
+        return implode(' › ', [$container->title(), ...explode('/', $path)]);
+    }
+
     public function schema(JsonSchema $schema): array
     {
         return [
@@ -296,7 +341,7 @@ class UploadAttachment extends WriteTool
             'entry' => $schema->string()->description('The entry to put it on (id, slug, URL or exact title).'),
             'field' => $schema->string()->description('That entry\'s Assets field handle (see describe_collection).'),
             'container' => $schema->string()->description('Without an entry: the asset container to upload to.'),
-            'folder' => $schema->string()->description('A folder inside the container. Defaults to the field\'s folder.'),
+            'folder' => $schema->string()->description('The folder the person chose, e.g. "logos", or "/" for the top level. Ask them if they didn\'t say and the container has folders (list_asset_folders). With an entry field that has its own folder, leave it out.'),
             'filename' => $schema->string()->description('A new filename, only if the person asked for one.'),
             'alt' => $schema->string()->description('Alt text for an image: a short, plain description.'),
         ];
