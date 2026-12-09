@@ -4,12 +4,14 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Support\ChatFiles;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Cascadia\StatamicConverse\Tools\Concerns\ProOnly;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Ai\Tools\Request;
+use Laravel\Converse\ThreadContext;
 use Statamic\Contracts\Auth\User as StatamicUser;
 use Statamic\Contracts\Entries\Collection as CollectionContract;
 use Statamic\Contracts\Entries\Entry as EntryContract;
@@ -39,7 +41,7 @@ class CreateEntry extends WriteTool
 
     public function description(): Stringable|string
     {
-        return 'Create a new entry in a collection, as a draft. Give its title and any field values (call describe_collection first to see the fields). Rich text (Bard) is written as Markdown; assets are existing files by path (see search_assets). To make it live, ask afterwards with publish_entries.';
+        return 'Create a new entry in a collection, as a draft. Give its title and any field values (call describe_collection first to see the fields). Rich text (Bard) is written as Markdown; assets are existing files by path (see search_assets). To make it live, ask afterwards with publish_entries. When the values come from a file the person attached (a PDF read with inspect_pdf), set from_file to its id, use only values that are in the file, and list the fields it doesn\'t give in not_in_file instead of guessing them.';
     }
 
     protected function approvalReason(Request $request): string
@@ -63,8 +65,12 @@ class CreateEntry extends WriteTool
             ->map(fn ($value, $handle) => '• '.$this->fieldLabel($plan['collection'], $handle).': '.(($field = $blueprint->field($handle)) ? $this->describeNewValue($field, $value) : $this->preview($value)))
             ->concat(collect($plan['alts'])->map(fn (array $alt): string => "• Alt text on {$alt['asset']->basename()}: {$this->newAlt($alt['alt'])}"));
 
-        return "Create a draft entry \"{$plan['title']}\" in {$plan['collection']->title()}".(Site::multiEnabled() ? " ({$plan['site']})" : '').":\n"
+        $source = $plan['source'] === null ? '' : "\n\nFilled from {$plan['source']}: ".collect(array_keys($plan['shown']))->reject(fn ($handle) => $handle === 'slug')->map(fn ($handle) => $this->fieldLabel($plan['collection'], $handle))->implode(', ').'.'
+            .($plan['missing'] !== [] ? ' Not in the file, so left empty: '.implode(', ', $plan['missing']).'.' : '');
+
+        return "Create a draft entry \"{$plan['title']}\" in {$plan['collection']->title()}".(Site::multiEnabled() ? " ({$plan['site']})" : '').($plan['source'] !== null ? " from {$plan['source']}" : '').":\n"
             .$lines->implode("\n")
+            .$source
             ."\n\nIt won't be on the website until someone publishes it.";
     }
 
@@ -144,6 +150,7 @@ class CreateEntry extends WriteTool
 
         return json_encode([
             'created' => $this->summarize($entry),
+            'from_file' => $plan['source'],
             'by' => $this->userName($user),
             'note' => 'Saved as a draft. Publish it with publish_entries when it\'s ready.',
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -245,6 +252,27 @@ class CreateEntry extends WriteTool
 
         $shown = collect($values)->except('slug')->all() + ($slug ? ['slug' => $slug] : []);
 
+        // Where the values came from, when the person attached a file.
+        $source = null;
+
+        if (filled($request['from_file'] ?? null)) {
+            $file = ChatFiles::find(Container::getInstance()->make(ThreadContext::class)->thread(), (string) $request['from_file']);
+
+            if (! $file) {
+                return "There's no file [{$request['from_file']}] attached in this chat. list_chat_files shows the ones there are.";
+            }
+
+            $source = (string) ($file->name() ?: basename((string) $file->path()));
+        }
+
+        $missing = collect((array) ($request['not_in_file'] ?? []))
+            ->map(fn ($handle) => trim((string) $handle))
+            ->filter()
+            ->map(fn ($handle) => $blueprint->field($handle)?->display() ?? $handle)
+            ->unique()
+            ->values()
+            ->all();
+
         return [
             'alts' => $alts,
             'collection' => $collection,
@@ -253,6 +281,8 @@ class CreateEntry extends WriteTool
             'slug' => $slug,
             'values' => collect($processed)->only(array_keys($values))->all(),
             'shown' => $shown,
+            'source' => $source,
+            'missing' => $source === null ? [] : $missing,
         ];
     }
 
@@ -273,6 +303,8 @@ class CreateEntry extends WriteTool
             ]))->description('Other field values to set.'),
             'slug' => $schema->string()->description('Only if the person asked for a particular slug; otherwise it\'s made from the title.'),
             'site' => $schema->string()->description('On a multisite, the site handle. Defaults to the main site.'),
+            'from_file' => $schema->string()->description('When the values come from a file attached in this chat (a PDF), its id from list_chat_files.'),
+            'not_in_file' => $schema->array()->items($schema->string())->description('With from_file: handles of fields the file doesn\'t give, left empty rather than guessed.'),
         ];
     }
 }

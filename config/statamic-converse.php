@@ -8,6 +8,7 @@ use Cascadia\StatamicConverse\Tools\GetEntry;
 use Cascadia\StatamicConverse\Tools\GetGlobals;
 use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Cascadia\StatamicConverse\Tools\InspectCsv;
+use Cascadia\StatamicConverse\Tools\InspectPdf;
 use Cascadia\StatamicConverse\Tools\ListAssetFolders;
 use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\ListGlobals;
@@ -159,6 +160,7 @@ return [
         ListGlobals::class,
         GetGlobals::class,
         InspectCsv::class,
+        InspectPdf::class,
         PreviewCsvImport::class,
         CreateEntry::class,
         UpdateEntry::class,
@@ -177,6 +179,14 @@ return [
     */
 
     'csv_max_rows' => (int) env('STATAMIC_CONVERSE_CSV_MAX_ROWS', 500),
+
+    /*
+    | Pro edition: the largest PDF (in MB) and the most pages inspect_pdf
+    | reads. Bigger files are refused with a message.
+    */
+
+    'pdf_max_mb' => (int) env('STATAMIC_CONVERSE_PDF_MAX_MB', 20),
+    'pdf_max_pages' => (int) env('STATAMIC_CONVERSE_PDF_MAX_PAGES', 30),
 
     /*
     |--------------------------------------------------------------------------

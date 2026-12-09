@@ -68,7 +68,49 @@ class ChatFiles
 
     public static function find(?Thread $thread, string $id): ?Attachment
     {
-        return static::in($thread)->first(fn (Attachment $file): bool => $file->reference() === trim($id));
+        $id = trim($id);
+
+        // An image inside a PDF from this chat: "<pdf id>.image-<n>" (inspect_pdf lists them).
+        if (preg_match('/^(.+)\.image-(\d+)$/', $id, $match)) {
+            return static::pdfImage($thread, $match[1], (int) $match[2]);
+        }
+
+        return static::in($thread)->first(fn (Attachment $file): bool => $file->reference() === $id);
+    }
+
+    public static function isPdf(Attachment $file): bool
+    {
+        return $file->mediaType() === 'application/pdf' || str_ends_with(strtolower((string) $file->name()), '.pdf');
+    }
+
+    /**
+     * A JPEG image taken out of a PDF in this chat, as an attachment of its
+     * own, so upload_attachment can save it with the usual checks.
+     */
+    protected static function pdfImage(?Thread $thread, string $pdfId, int $number): ?Attachment
+    {
+        $pdf = static::in($thread)->first(fn (Attachment $file): bool => $file->reference() === $pdfId);
+
+        if (! $pdf || ! static::isPdf($pdf)) {
+            return null;
+        }
+
+        $image = rescue(fn () => collect(PdfFile::parse($pdf->contents())->images)->firstWhere('number', $number), null, report: false);
+
+        if (! $image || ! $image['extractable']) {
+            return null;
+        }
+
+        $base = pathinfo((string) ($pdf->name() ?: 'document.pdf'), PATHINFO_FILENAME);
+
+        return new Attachment(
+            type: AttachmentType::Image,
+            mimeType: 'image/jpeg',
+            name: "{$base}-image-{$number}.jpg",
+            size: strlen($image['contents']),
+            id: "{$pdfId}.image-{$number}",
+            contents: $image['contents'],
+        );
     }
 
     /**

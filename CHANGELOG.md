@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pro: drafts from PDFs. `inspect_pdf` reads a PDF attached in the chat on the server (text per page and its images); `create_entry` takes `from_file` and `not_in_file`, so the card names the file, the fields filled from it and the ones it didn't have. JPEG images in a PDF can be saved with `upload_attachment`. PDFs over 20 MB or 30 pages are refused (both configurable).
+- `KeepCsvOnServer` is now `KeepFilesOnServer` (the old name still works) and, on Pro, keeps PDFs on the server too.
 - Approval cards cut one very long line short (with how many characters are left) instead of dropping it.
 - What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval (another save, a new file with the same name, a CSV row that now matches), nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
 - Pro: Markdown fields have raw HTML stripped and unsafe links removed, like Bard (`STATAMIC_CONVERSE_MARKDOWN_HTML` allows raw HTML). Cards flag text with HTML, scripts or links and list the links, show new values in full up to 800 characters, list Bard link targets, and CSV cards name every row with HTML or links.

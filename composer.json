@@ -20,6 +20,7 @@
         "laravel/ai": "^1.5",
         "laravel/converse": "^1.1",
         "laravel/framework": "^13.38",
+        "smalot/pdfparser": "^2.12",
         "statamic/cms": "^6.19"
     },
     "require-dev": {

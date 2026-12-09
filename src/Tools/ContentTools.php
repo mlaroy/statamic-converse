@@ -21,6 +21,7 @@ class ContentTools
         ListGlobals::class,
         GetGlobals::class,
         InspectCsv::class,
+        InspectPdf::class,
         PreviewCsvImport::class,
         CreateEntry::class,
         UpdateEntry::class,
