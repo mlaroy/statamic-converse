@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tools;
 
+use Cascadia\StatamicConverse\Support\BardContent;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
 use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
@@ -74,6 +75,11 @@ class DescribeCollection implements Tool
                     'required' => $field->isRequired(),
                     'options' => in_array($field->type(), ['select', 'radio', 'button_group', 'checkboxes'], true) ? $this->optionKeys($field) : null,
                     'taxonomies' => $field->type() === 'terms' ? $this->fieldTaxonomies($field) : null,
+                    'formatting' => $field->type() === 'bard' ? BardContent::buttons($field) : null,
+                    'has_sets' => $field->type() === 'bard' && $field->get('sets') ? true : null,
+                    'container' => $field->type() === 'assets' ? $this->assetContainerFor($field)?->handle() : null,
+                    'folder' => $field->type() === 'assets' ? ($field->get('folder') ?: null) : null,
+                    'max_files' => $field->type() === 'assets' && $field->get('max_files') ? (int) $field->get('max_files') : null,
                     'instructions' => $field->get('instructions'),
                     'assistant_can_set' => $field->type() === 'terms' ? 'use tag_entries' : $this->fieldRefusal($blueprint, $field->handle()) === null,
                 ], fn ($value) => $value !== null && $value !== ''))

@@ -105,6 +105,9 @@ class ContentToolsTest extends TestCase
         $this->assertTrue($fields['summary']['assistant_can_set']);
         $this->assertTrue($fields['body']['assistant_can_set']);
         $this->assertFalse($fields['extras']['assistant_can_set']);
+        $this->assertSame(['h2', 'bold', 'italic', 'anchor', 'unorderedlist'], $fields['body']['formatting']);
+        $this->assertTrue($fields['story']['has_sets']);
+        $this->assertSame(['assets', 'listings', 3], [$fields['photos']['container'], $fields['photos']['folder'], $fields['photos']['max_files']]);
         $this->assertSame('use tag_entries', $fields['tags']['assistant_can_set']);
     }
 

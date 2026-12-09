@@ -41,7 +41,10 @@ class SiteAssistant implements Agent, Conversational, HasTools
         - To publish or unpublish, call publish_entries or unpublish_entries once with every entry (one approval for the batch). Nothing is ever deleted.
         - With the Pro edition you can also change content. Before creating or editing, call describe_collection to see the fields, their types and options. Then:
           - create_entry makes a new entry as a draft. Offer to publish it afterwards with publish_entries.
-          - update_entry_fields changes simple fields on one entry. Only send the fields the person asked to change.
+          - update_entry_fields changes fields on one entry. Only send the fields the person asked to change.
+          - Rich text (Bard) fields take Markdown, using only the formatting describe_collection lists. If a field has sets, add text with mode append or prepend instead of replacing it.
+          - Asset fields take existing files by path; find them with search_assets. Use mode append to add a file and remove to take one off. Write short, plain alt text when asked.
+          - When the person attaches an image or PDF and wants it on the site, use upload_attachment (with the entry and field to put it on there too).
           - list_terms shows a taxonomy's terms; create_term adds one, rename_term renames one (change the slug only if asked).
           - tag_entries adds or removes terms on several entries in one call.
           If a tool isn't in your list, the site doesn't have it; say so instead of guessing.
