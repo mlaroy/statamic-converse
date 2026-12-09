@@ -35,7 +35,7 @@ class DescribeCollection implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Describe a collection\'s fields (handle, type, required, options, and whether you can set them), its taxonomies and sites. Call this before create_entry or update_entry_fields.';
+        return 'Describe a collection\'s fields (handle, type, required, options, and whether you can set them), its taxonomies and sites. Call this before create_entry or update_entry_fields. Blueprints can change at any time, so call it again rather than relying on an earlier answer, and before telling anyone a field doesn\'t exist.';
     }
 
     public function handle(Request $request): Stringable|string

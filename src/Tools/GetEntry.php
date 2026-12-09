@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
+use Cascadia\StatamicConverse\Tools\Concerns\EditsFields;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Tools\Request;
@@ -18,6 +19,7 @@ use Stringable;
 class GetEntry implements Tool
 {
     use ActsAsStatamicUser;
+    use EditsFields;
 
     /** Field values are cut off past this many characters of JSON. */
     public const MAX_DATA_LENGTH = 6000;
@@ -29,7 +31,7 @@ class GetEntry implements Tool
 
     public function description(): Stringable|string
     {
-        return 'Get one entry (by id, slug, URL or exact title): its status, links, who last changed it and its field values.';
+        return 'Get one entry (by id, slug, URL or exact title): its status, links, who last changed it, its field values, and every field its blueprint has (empty ones included), with whether you can set each one.';
     }
 
     public function handle(Request $request): Stringable|string
@@ -61,7 +63,37 @@ class GetEntry implements Tool
             'uses_revisions' => $entry->revisionsEnabled(),
             'data' => $truncated ? mb_substr($data, 0, self::MAX_DATA_LENGTH).'…' : json_decode($data, true),
             'data_truncated' => $truncated,
+            'fields' => $this->blueprintFields($entry),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Every field in the entry's blueprint, empty or not, so a field with no
+     * value yet isn't mistaken for one that doesn't exist.
+     *
+     * @return list<array{handle: string, type: string, empty: bool, assistant_can_set: bool|string}>
+     */
+    protected function blueprintFields(EntryContract $entry): array
+    {
+        $blueprint = $entry->blueprint();
+
+        return $blueprint?->fields()->all()
+            ->reject(fn (Field $field): bool => $field->visibility() === 'hidden' || in_array($field->handle(), ['updated_by', 'updated_at'], true))
+            ->map(fn (Field $field): array => [
+                'handle' => $field->handle(),
+                'type' => $field->type(),
+                'empty' => blank(match ($field->handle()) {
+                    'slug' => $entry->slug(),
+                    'date' => $entry->hasDate() ? $entry->date() : $entry->get('date'),
+                    default => $entry->get($field->handle()),
+                }),
+                'assistant_can_set' => match (true) {
+                    $field->type() === 'terms' => 'use tag_entries',
+                    default => $this->fieldRefusal($blueprint, $field->handle()) === null,
+                },
+            ])
+            ->values()
+            ->all() ?? [];
     }
 
     /**
