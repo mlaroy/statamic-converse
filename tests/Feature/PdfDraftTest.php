@@ -85,7 +85,7 @@ class PdfDraftTest extends TestCase
     public function test_a_draft_card_names_the_file_and_what_wasnt_in_it(): void
     {
         $this->attachPdf();
-        $arguments = ['collection' => 'listings', 'title' => 'Seaside Retreat', 'from_file' => 'pdf-1', 'not_in_file' => ['open_house'], 'fields' => [
+        $arguments = ['collection' => 'listings', 'title' => 'Seaside Retreat', 'from_file' => 'pdf-1', 'not_in_file' => ['open_house', 'slug', 'price'], 'fields' => [
             ['handle' => 'price', 'value' => '749000'],
             ['handle' => 'mls', 'value' => 'A700'],
             ['handle' => 'summary', 'value' => 'A bright cedar home.'],

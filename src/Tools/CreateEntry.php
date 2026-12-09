@@ -268,6 +268,8 @@ class CreateEntry extends WriteTool
         $missing = collect((array) ($request['not_in_file'] ?? []))
             ->map(fn ($handle) => trim((string) $handle))
             ->filter()
+            // A field that was filled (or the slug, made from the title) isn't missing.
+            ->reject(fn ($handle) => array_key_exists($handle, $shown) || $handle === 'slug')
             ->map(fn ($handle) => $blueprint->field($handle)?->display() ?? $handle)
             ->unique()
             ->values()
