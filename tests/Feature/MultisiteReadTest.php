@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
+use Cascadia\StatamicConverse\Tools\UnpublishEntries;
 use Laravel\Ai\Tools\Request;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
@@ -83,7 +84,8 @@ class MultisiteReadTest extends TestCase
     {
         $user = $this->staff('super', super: true);
 
-        $reason = $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['secret']]))->reason);
+        // Published already, so the card to look at is unpublishing it.
+        $reason = $this->as($user, fn () => (new UnpublishEntries)->shouldRequestApproval(new Request(['entries' => ['secret']]))->reason);
 
         $this->assertStringContainsString('Secret French page [pages, fr]', $reason);
     }

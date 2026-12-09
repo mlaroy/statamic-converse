@@ -40,6 +40,16 @@ class ApprovalText
             $more = $remaining > 0 ? mb_strlen("\n• …and {$remaining} more") : 0;
 
             if ($fixed + $used + mb_strlen($line) + 1 + $more > $limit) {
+                // A long line (one long value) is cut rather than dropped
+                // when there's still good room for it.
+                $room = $limit - $fixed - $used - 1 - $more - 40;
+
+                if ($room >= 300) {
+                    $cut = mb_strlen($line) - $room;
+                    $kept[] = mb_substr($line, 0, $room)."… (+{$cut} more characters)";
+                    $used += $room + 40;
+                }
+
                 break;
             }
 

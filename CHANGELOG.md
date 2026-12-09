@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval, nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
+- Approval cards cut one very long line short (with how many characters are left) instead of dropping it.
 - `search_entries` falls back to matching titles and slugs directly when the search index finds nothing (an index can be out of date), and says so in its result.
 - Drag files onto the control panel chat to attach them, anywhere in the chat. They go through the same checks as the paperclip (file types, size and how many), with the same messages for files that can't be attached.
 - Answered approvals stay in the chat as a short line where the card was ("Approved: Publish 1 entry on the live website"), with who and when on hover, and they're still there after a reload.

@@ -63,4 +63,13 @@ class ApprovalLengthTest extends TestCase
         $this->assertStringStartsWith('Publish '.PublishEntries::MAX_BATCH.' entries on the live website:', $reason);
         $this->assertStringContainsString('more', $reason);
     }
+
+    public function test_a_long_single_line_is_cut_rather_than_dropped(): void
+    {
+        $fitted = ApprovalText::fit("Change 1 field:\n• Summary: ".str_repeat('x', 3000));
+
+        $this->assertLessThanOrEqual(ApprovalText::LIMIT, mb_strlen($fitted));
+        $this->assertStringContainsString('• Summary: xxx', $fitted);
+        $this->assertStringContainsString('more characters)', $fitted);
+    }
 }

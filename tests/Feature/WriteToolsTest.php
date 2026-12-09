@@ -33,10 +33,14 @@ class WriteToolsTest extends TestCase
     #[DataProvider('writeTools')]
     public function test_write_tools_always_need_approval_even_if_told_not_to(string $class): void
     {
+        $this->entry('pages', 'about', published: $class !== PublishEntries::class);
+        $user = $this->staff('super', super: true);
         $request = new Request(['entries' => ['about'], 'entry' => 'about', 'title' => 'x']);
 
-        $this->assertInstanceOf(Approval::class, (new $class)->shouldRequestApproval($request));
-        $this->assertInstanceOf(Approval::class, (new $class)->withoutApproval()->shouldRequestApproval($request));
+        $this->as($user, function () use ($class, $request) {
+            $this->assertInstanceOf(Approval::class, (new $class)->shouldRequestApproval($request));
+            $this->assertInstanceOf(Approval::class, (new $class)->withoutApproval()->shouldRequestApproval($request));
+        });
     }
 
     public function test_the_approval_reason_names_each_entry_and_the_change(): void
@@ -46,12 +50,11 @@ class WriteToolsTest extends TestCase
         $user = $this->staff('super', super: true);
 
         $reason = $this->as($user, fn () => (new PublishEntries)
-            ->shouldRequestApproval(new Request(['entries' => ['about', 'contact', 'missing']]))->reason);
+            ->shouldRequestApproval(new Request(['entries' => ['about', 'contact']]))->reason);
 
-        $this->assertStringContainsString('Publish 3 entries', $reason);
+        $this->assertStringContainsString('Publish 2 entries', $reason);
         $this->assertStringContainsString('About [pages] (draft → published)', $reason);
         $this->assertStringContainsString('Contact [pages] (already published)', $reason);
-        $this->assertStringContainsString('missing (not found; will be refused)', $reason);
     }
 
     public function test_publishing_saves_as_the_user_with_updated_by(): void
@@ -165,11 +168,11 @@ class WriteToolsTest extends TestCase
         $this->entry('articles', 'news', published: false);
         $user = $this->staff('super', super: true);
 
-        $reason = $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['news']]))->reason);
+        $approval = $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval(new Request(['entries' => ['news']])));
         $result = $this->as($user, fn () => json_decode((new PublishEntries)->handle(new Request(['entries' => ['news']])), true));
         $byId = $this->as($user, fn () => json_decode((new PublishEntries)->handle(new Request(['entries' => ['articles-news']])), true));
 
-        $this->assertStringContainsString('news (matches more than one entry; will be refused)', $reason);
+        $this->assertNull($approval);
         $this->assertStringContainsString('matches 2 entries', $result['error']);
         $this->assertStringContainsString('News [pages] id pages-news', $result['error']);
         $this->assertStringContainsString('News [articles] id articles-news', $result['error']);
@@ -177,5 +180,19 @@ class WriteToolsTest extends TestCase
         $this->assertFalse(Entry::find('pages-news')->published());
         $this->assertSame('articles-news', $byId['published'][0]['id']);
         $this->assertFalse(Entry::find('pages-news')->published());
+    }
+
+    public function test_a_change_that_would_be_refused_gets_no_card_and_tells_the_model_why(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $user = $this->staff('super', super: true);
+        $request = new Request(['entries' => ['about', 'missing']], 'call-refused');
+
+        $approval = $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request));
+        $result = $this->as($user, fn () => json_decode((new PublishEntries)->handle($request), true));
+
+        $this->assertNull($approval);
+        $this->assertStringContainsString('No entry matches [missing]', $result['error']);
+        $this->assertFalse(Entry::find('pages-about')->published());
     }
 }
