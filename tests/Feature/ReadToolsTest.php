@@ -112,6 +112,30 @@ class ReadToolsTest extends TestCase
         $this->assertSame('search index: converse_test', $result['searched_with']);
     }
 
+    public function test_an_out_of_date_index_falls_back_to_titles_and_slugs(): void
+    {
+        $this->withSearchIndex();
+        // Saved without events, so the index never hears about it.
+        Entry::make()->collection('pages')->id('pages-garden-suite')->slug('garden-suite')->data(['title' => 'Garden Suite'])->saveQuietly();
+        $user = $this->staff('super', super: true);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'Garden Suite'])), true));
+
+        $this->assertSame(['Garden Suite'], array_column($result['entries'], 'title'));
+        $this->assertStringContainsString('a direct match, because the search index found nothing', $result['searched_with']);
+    }
+
+    public function test_the_fallback_still_respects_permissions(): void
+    {
+        $this->withSearchIndex();
+        Entry::make()->collection('articles')->id('articles-garden')->slug('garden')->data(['title' => 'Garden'])->saveQuietly();
+        $user = $this->staff('pages-editor', ['access cp', 'use converse assistant', 'view pages entries']);
+
+        $result = $this->as($user, fn () => json_decode((new SearchEntries)->handle(new Request(['query' => 'garden'])), true));
+
+        $this->assertSame([], $result['entries']);
+    }
+
     public function test_index_results_still_respect_viewable_collections(): void
     {
         $this->withSearchIndex();
