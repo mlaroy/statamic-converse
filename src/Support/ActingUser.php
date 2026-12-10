@@ -46,6 +46,12 @@ class ActingUser
     {
         $thread = $this->context->thread();
 
+        // A card answered with a chat app button resumes on a thread with no
+        // user; act for the person who asked (see ApprovalAskers).
+        if ($thread && ($asker = ApprovalAskers::resumed($thread))) {
+            $thread = $asker;
+        }
+
         if ($refusal = $this->refusal($thread)) {
             throw new CannotActException($refusal);
         }
@@ -70,6 +76,17 @@ class ActingUser
     {
         if (! $thread) {
             return 'This only works inside a chat, as a signed-in Statamic user.';
+        }
+
+        if ($thread->user() === null && ! $this->isAppUserConnection($thread)) {
+            if ($asker = ApprovalAskers::resumed($thread)) {
+                $thread = $asker;
+            } elseif (ApprovalAskers::pending($thread)) {
+                // A button answering a card shown here: the tools stay
+                // listed so the run can resume. Acting still needs the
+                // asker, found when the card's approval is checked.
+                return null;
+            }
         }
 
         $chatUser = $thread->user();

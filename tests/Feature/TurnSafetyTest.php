@@ -3,6 +3,8 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
+use Cascadia\StatamicConverse\Support\ApprovalAskers;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tests\Fixtures\LinkedAccount;
 use Cascadia\StatamicConverse\Tests\Fixtures\RenameEntry;
@@ -11,14 +13,18 @@ use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Accounts\AccountLinker;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User as ConverseUser;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Statamic\Facades\Entry;
 
 /**
  * Turns nobody asked for, shared channels, and which connections can name
@@ -144,5 +150,74 @@ class TurnSafetyTest extends TestCase
 
         $this->expectExceptionMessage("can't tell who is asking");
         app(ThreadContext::class)->for($thread, fn () => app(ActingUser::class)->resolve());
+    }
+
+    /**
+     * A chat app button resumes the run on a thread built from the button:
+     * no user, not marked as a direct message (Converse's Slack driver).
+     */
+    private function buttonThread(string $channel = 'test-channel'): Thread
+    {
+        return new Thread('slack', $channel, 'test-thread');
+    }
+
+    public function test_a_slack_approve_button_runs_the_tool_as_the_person_who_asked(): void
+    {
+        $this->entry('pages', 'about');
+        $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+        $this->linkSlack('U0123', 'editor-2');
+        $request = new Request(['entries' => ['about']], 'call-slack-1');
+
+        // The card, in the person's own direct message.
+        $card = $this->inThread('slack', 'U0123', fn () => (new UnpublishEntries)->shouldRequestApproval($request));
+        $this->assertNotNull($card);
+
+        // The button: tools still listed, the approval check finds the asker, and it runs as them.
+        app(ApprovalAskers::class)::reset();
+        [$tools, $approval, $result] = app(ThreadContext::class)->for($this->buttonThread(), fn () => [
+            $this->toolNames(),
+            (new UnpublishEntries)->shouldRequestApproval($request),
+            json_decode((new UnpublishEntries)->handle($request), true),
+        ]);
+
+        $this->assertContains(UnpublishEntries::class, $tools);
+        $this->assertNotNull($approval);
+        $this->assertSame('editor-2', $result['by'] ?? null, json_encode($result));
+        $this->assertFalse(Entry::find('pages-about')->published());
+    }
+
+    public function test_a_button_with_no_card_behind_it_lists_no_write_tools_and_acts_for_nobody(): void
+    {
+        $this->staff('editor-2', ['access cp']);
+        $this->linkSlack('U0123', 'editor-2');
+
+        $tools = app(ThreadContext::class)->for($this->buttonThread('C-other'), fn () => $this->toolNames());
+
+        $this->assertNotContains(UnpublishEntries::class, $tools);
+        $this->expectException(CannotActException::class);
+        app(ThreadContext::class)->for($this->buttonThread('C-other'), fn () => app(ActingUser::class)->resolve());
+    }
+
+    public function test_a_failed_button_answer_is_explained_and_logged(): void
+    {
+        $sent = [];
+        $thread = \Mockery::mock(Thread::class);
+        $thread->shouldReceive('send')->andReturnUsing(function ($text) use (&$sent) {
+            $sent[] = $text;
+
+            return \Mockery::mock(SentMessage::class);
+        });
+        $action = \Mockery::mock(Action::class);
+        $action->shouldReceive('thread')->andReturn($thread);
+        $reported = [];
+        app(ExceptionHandler::class)->reportable(function (\Throwable $e) use (&$reported) {
+            $reported[] = $e->getMessage();
+        });
+
+        $result = (new AnswerFailedApprovals)->handle($action, fn () => throw new \RuntimeException('No such tool'));
+
+        $this->assertNull($result);
+        $this->assertStringContainsString('Something went wrong while answering that approval', $sent[0]);
+        $this->assertContains('No such tool', $reported);
     }
 }

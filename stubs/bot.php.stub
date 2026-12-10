@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\SiteAssistant;
+use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
 use Cascadia\StatamicConverse\Usage\EnforceSpendingCaps;
 use Laravel\Converse\Facades\Converse;
 
@@ -14,4 +15,6 @@ use Laravel\Converse\Facades\Converse;
 Converse::agent('assistant', SiteAssistant::class)
     ->connections(['cp', 'terminal'])
     // Pro: monthly spending caps (config statamic-converse.caps).
-    ->middleware(EnforceSpendingCaps::class);
+    ->middleware(EnforceSpendingCaps::class)
+    // Tells the person when answering a card with a chat app button fails.
+    ->middleware(AnswerFailedApprovals::class);
