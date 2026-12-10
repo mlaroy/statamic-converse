@@ -268,4 +268,91 @@ CSV;
         $this->assertSame(2, $preview['counts']['update']);
         $this->assertSame('(none) → Waterfront', $preview['update'][0]['changes']['Tags']);
     }
+
+    // Matching
+
+    /**
+     * Import a CSV with just these columns, each mapped to the field of the same name.
+     *
+     * @return array<string, mixed>
+     */
+    private function importColumns(string $csv, string $matchBy, array $extra = []): array
+    {
+        $this->attachCsv($csv);
+        $columns = str_getcsv(strtok($csv, "\n"), ',', '"', '');
+
+        return $this->import(['attachment_id' => 'csv-1', 'collection' => 'listings', 'mapping' => array_map(fn ($column) => ['column' => $column, 'field' => $column], $columns), 'match_by' => $matchBy, ...$extra]);
+    }
+
+    public function test_a_key_that_matches_more_than_one_entry_skips_the_row(): void
+    {
+        $this->listing('harbour-view-copy', ['mls' => 'A100']);
+
+        $result = $this->importColumns("mls,price\nA100,1\n", 'mls');
+
+        $this->assertStringContainsString('row 2: more than one entry has that mls', $result['error']);
+        $this->assertSame(100000, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertSame(100000, Entry::find('listings-harbour-view-copy')->get('price'));
+    }
+
+    public function test_titles_match_whatever_their_case_and_slugs_by_their_slug_form(): void
+    {
+        $byTitle = $this->importColumns("title,price\n  hARBOUR view ,111\n", 'title');
+        $bySlug = $this->importColumns("slug,price\nCITY-LOFT,222\n", 'slug');
+
+        $this->assertCount(1, $byTitle['updated']);
+        $this->assertSame(111, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertCount(1, $bySlug['updated']);
+        $this->assertSame(222, Entry::find('listings-city-loft')->get('price'));
+        $this->assertSame('city-loft', Entry::find('listings-city-loft')->slug());
+        $this->assertSame(3, Entry::query()->where('collection', 'listings')->count());
+    }
+
+    public function test_other_fields_match_exactly(): void
+    {
+        $result = $this->importColumns("mls,title,price\na100,Lowercase Key,5\n", 'mls', ['create_missing' => false]);
+
+        $this->assertStringContainsString('no entry matches it and creating is off', $result['error']);
+        $this->assertSame(100000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_updating_and_creating_can_each_be_turned_off(): void
+    {
+        $csv = "mls,title,price\nA100,Harbour View,1\nA900,New Place,2\n";
+
+        $noUpdates = $this->importColumns($csv, 'mls', ['update_existing' => false]);
+
+        $this->assertSame([['row' => 2, 'reason' => 'it matches an existing entry and updating is off']], $noUpdates['skipped']);
+        $this->assertSame(100000, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertSame(1, Entry::query()->where('collection', 'listings')->where('mls', 'A900')->count());
+
+        $noCreates = $this->importColumns("mls,title,price\nA100,Harbour View,1\nA901,Another Place,2\n", 'mls', ['create_missing' => false]);
+
+        $this->assertSame([['row' => 3, 'reason' => 'no entry matches it and creating is off']], $noCreates['skipped']);
+        $this->assertSame(1, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertSame(0, Entry::query()->where('collection', 'listings')->where('mls', 'A901')->count());
+    }
+
+    public function test_a_row_without_a_key_is_skipped_not_created(): void
+    {
+        $result = $this->importColumns("mls,title,price\n,No Key,5\nA100,Harbour View,7\n", 'mls');
+
+        $this->assertSame([['row' => 2, 'reason' => 'it has no mls']], $result['skipped']);
+        $this->assertSame(7, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertNull(Entry::query()->where('collection', 'listings')->where('title', 'No Key')->first());
+    }
+
+    public function test_new_rows_never_take_a_slug_thats_already_used(): void
+    {
+        $result = $this->importColumns("mls,title,price\nA800,Garden Suite,1\nA801,Garden-Suite,2\nA802,City Loft,3\n", 'mls');
+
+        $this->assertCount(1, $result['created']);
+        $this->assertSame('garden-suite', Entry::query()->where('collection', 'listings')->where('mls', 'A800')->first()->slug());
+        $this->assertSame([
+            ['row' => 3, 'reason' => 'another entry already has the slug "garden-suite"'],
+            ['row' => 4, 'reason' => 'another entry already has the slug "city-loft"'],
+        ], $result['skipped']);
+        $this->assertSame(0, Entry::query()->where('collection', 'listings')->whereIn('mls', ['A801', 'A802'])->count());
+        $this->assertSame(300000, Entry::find('listings-city-loft')->get('price'));
+    }
 }
