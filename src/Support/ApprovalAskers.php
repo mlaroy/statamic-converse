@@ -12,16 +12,19 @@ use Throwable;
  *
  * When someone clicks Approve or Reject in Slack (and other chat apps), the
  * click arrives as a button action, and Converse resumes the run on a
- * thread built from the button alone: it has no user and isn't marked as a
- * direct message. Converse has already checked that the person clicking is
- * the person who asked, but without them on the thread the add-on couldn't
- * tell who to act for, so the write tool went missing and the card stayed
+ * thread built from the button: the person clicking is on it, but it's
+ * never marked as a direct message (a button action doesn't say), and some
+ * paths have no user at all. Converse has already checked that the person
+ * clicking is the person who asked, but the add-on only acts in direct
+ * messages, so it refused, the write tool went missing and the card stayed
  * pending.
  *
  * So when a card is shown (the person's own message, with the real user and
- * the direct message flag), the asker is remembered for that tool call. On
- * the resume, the tool's approval check finds them again, and the acting
- * user and the direct message rule are worked out from that thread.
+ * the direct message flag), the asker is remembered for that tool call, and
+ * that this channel is that person's direct message with the bot. A later
+ * thread in the same channel for the same person (the button's) counts as
+ * a direct message again. Another person, or a channel that was never a
+ * direct message, gets nothing new.
  */
 class ApprovalAskers
 {
@@ -34,6 +37,9 @@ class ApprovalAskers
             return;
         }
 
+        // A button's thread is never marked as a direct message; never let
+        // it overwrite what the card's own message said.
+        $thread = static::restore($thread);
         $ttl = now()->addSeconds(max(60, (int) config('converse.turns.approval_ttl', 3600)) + 600);
         $user = $thread->user();
 
@@ -46,6 +52,7 @@ class ApprovalAskers
                 'bot' => $thread->bot(),
             ], $ttl);
             Cache::put(static::channelKey($thread), true, $ttl);
+            Cache::put(static::directMessageKey($thread, $user->id()), $thread->isDirectMessage(), $ttl);
         } catch (Throwable $e) {
             report($e);
         }
@@ -75,6 +82,24 @@ class ApprovalAskers
             (bool) ($entry['direct_message'] ?? false),
             $thread->bot() ?? ($entry['bot'] ?? null),
         );
+    }
+
+    /**
+     * The thread as the add-on should see it: a button's thread for someone
+     * whose card was shown in their direct message here is a direct message
+     * too; a thread with no user that's being resumed is the asker's.
+     */
+    public static function restore(Thread $thread): Thread
+    {
+        if ($thread->user() === null) {
+            return static::resumed($thread) ?? $thread;
+        }
+
+        if (! $thread->isDirectMessage() && rescue(fn () => Cache::get(static::directMessageKey($thread, $thread->user()->id())), false, report: false) === true) {
+            return $thread->withDirectMessage(true);
+        }
+
+        return $thread;
     }
 
     /**
@@ -111,6 +136,11 @@ class ApprovalAskers
     protected static function entryKey(Thread $thread, string $toolCallId): string
     {
         return 'statamic-converse:asker:'.sha1(static::key($thread).'|'.$toolCallId);
+    }
+
+    protected static function directMessageKey(Thread $thread, string $userId): string
+    {
+        return 'statamic-converse:asker-dm:'.sha1(static::key($thread).'|'.$userId);
     }
 
     protected static function channelKey(Thread $thread): string

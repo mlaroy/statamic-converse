@@ -153,12 +153,17 @@ class TurnSafetyTest extends TestCase
     }
 
     /**
-     * A chat app button resumes the run on a thread built from the button:
-     * no user, not marked as a direct message (Converse's Slack driver).
+     * The thread a Slack button resumes on, the way Converse builds it from
+     * a real block_actions payload (SlackDriver::actionEvents, then
+     * ConcurrencyManager::threadFor): the clicking user is on it, but an
+     * Action is never marked as a direct message. Some paths have no user.
      */
-    private function buttonThread(string $channel = 'test-channel'): Thread
+    private function buttonThread(string $channel = 'test-channel', ?string $user = 'U0123'): Thread
     {
-        return new Thread('slack', $channel, 'test-thread');
+        return (new Thread('slack', $channel, '1796870985.728139'))
+            ->withBot('assistant')
+            ->withUser($user === null ? null : new ConverseUser($user, 'Mike'))
+            ->withDirectMessage(false);
     }
 
     public function test_a_slack_approve_button_runs_the_tool_as_the_person_who_asked(): void
@@ -184,6 +189,37 @@ class TurnSafetyTest extends TestCase
         $this->assertNotNull($approval);
         $this->assertSame('editor-2', $result['by'] ?? null, json_encode($result));
         $this->assertFalse(Entry::find('pages-about')->published());
+    }
+
+    public function test_a_button_thread_without_a_user_also_resumes_as_the_asker(): void
+    {
+        $this->entry('pages', 'about');
+        $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+        $this->linkSlack('U0123', 'editor-2');
+        $request = new Request(['entries' => ['about']], 'call-slack-2');
+
+        $this->inThread('slack', 'U0123', fn () => (new UnpublishEntries)->shouldRequestApproval($request));
+        ApprovalAskers::reset();
+
+        $result = app(ThreadContext::class)->for($this->buttonThread(user: null), fn () => [
+            $this->toolNames(),
+            (new UnpublishEntries)->shouldRequestApproval($request),
+            json_decode((new UnpublishEntries)->handle($request), true),
+        ])[2];
+
+        $this->assertSame('editor-2', $result['by'] ?? null, json_encode($result));
+    }
+
+    public function test_someone_else_in_a_channel_doesnt_get_the_askers_direct_message(): void
+    {
+        $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+        $this->linkSlack('U0123', 'editor-2');
+        $this->entry('pages', 'about');
+        $this->inThread('slack', 'U0123', fn () => (new UnpublishEntries)->shouldRequestApproval(new Request(['entries' => ['about']], 'call-slack-3')));
+
+        $tools = app(ThreadContext::class)->for($this->buttonThread(user: 'U-other'), fn () => $this->toolNames());
+
+        $this->assertNotContains(UnpublishEntries::class, $tools);
     }
 
     public function test_a_button_with_no_card_behind_it_lists_no_write_tools_and_acts_for_nobody(): void
