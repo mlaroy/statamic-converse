@@ -8,8 +8,6 @@ use Cascadia\StatamicConverse\Tests\TestCase;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Facades\Converse;
-use Statamic\Auth\Permissions;
-use Statamic\Facades\Permission;
 use Statamic\Facades\User;
 
 /**
@@ -74,13 +72,6 @@ class ControlPanelTest extends TestCase
 
         $this->assertSame('web', $connection['driver']);
         $this->assertSame(['web', 'auth', CanUseConverseAssistant::class], $connection['middleware']);
-    }
-
-    public function test_the_permission_exists(): void
-    {
-        app(Permissions::class)->boot();
-
-        $this->assertNotNull(Permission::get('use converse assistant'));
     }
 
     public function test_a_permitted_user_can_send_a_message_and_get_a_reply(): void

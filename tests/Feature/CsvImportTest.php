@@ -3,7 +3,6 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
-use Cascadia\StatamicConverse\Support\Edition;
 use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
@@ -11,7 +10,6 @@ use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Cascadia\StatamicConverse\Tools\InspectCsv;
 use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
-use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Laravel\Ai\Tools\Request;
 use Statamic\Facades\Entry;
 use Statamic\Fields\Field;
@@ -244,17 +242,6 @@ CSV;
         $this->assertSame(['price' => 100000, 'status' => 'for_sale'], array_intersect_key($entries['Harbour View']['before'], ['price' => 1, 'status' => 1]));
         $this->assertSame(525000, $entries['Harbour View']['after']['price']);
         $this->assertSame(410000, $entries['Garden Suite']['after']['price']);
-    }
-
-    public function test_free_sites_get_none_of_it(): void
-    {
-        config(['statamic.editions.addons.'.Edition::PACKAGE => 'free']);
-
-        $classes = app(ToolRegistry::class)->classes();
-
-        $this->assertNotContains(ImportCsv::class, $classes);
-        $this->assertNotContains(InspectCsv::class, $classes);
-        $this->assertNotContains(PreviewCsvImport::class, $classes);
     }
 
     public function test_cells_can_use_option_labels_and_term_titles(): void

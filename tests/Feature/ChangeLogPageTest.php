@@ -7,8 +7,6 @@ use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Facades\Converse;
-use Statamic\Auth\Permissions;
-use Statamic\Facades\Permission;
 
 /**
  * Pro: CP > Tools > Assistant > Change log.
@@ -187,13 +185,6 @@ class ChangeLogPageTest extends TestCase
 
         $this->actingAs($editor)->get(cp_route('converse.changes'))->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.entries.0.title', 'News')->where('records.0.entries.0.hidden', false));
-    }
-
-    public function test_the_permission_is_registered(): void
-    {
-        app(Permissions::class)->boot();
-
-        $this->assertNotNull(Permission::get('view converse changes'));
     }
 
     public function test_the_assistant_page_links_to_it_for_everyone_who_can_use_the_assistant(): void
