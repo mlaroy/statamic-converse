@@ -6,17 +6,55 @@ use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Tools\WriteTool;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Tools\Request;
+use Statamic\Contracts\Auth\User as StatamicUser;
 use Stringable;
 
 /**
  * A write tool: a person always approves it first, it runs as the Statamic
  * user who asked (with their control panel permissions) and saves updated_by.
+ *
+ * As generated, it sets one field on one entry. Change $field, or rework
+ * plan() and handle() for your own change. Keep plan() as the one place
+ * that works out what will happen: the card shows it, and handle() checks
+ * it again so what runs is what the person approved.
  */
 class {{ class }} extends WriteTool
 {
+    /**
+     * The field this tool changes: a text field on the entry's blueprint.
+     */
+    protected string $field = 'title';
+
     public function description(): Stringable|string
     {
-        return 'Describe what this tool changes, for the model.';
+        return "Change the {$this->field} of one entry. A person approves it first.";
+    }
+
+    /**
+     * What the change would do, or a string saying why it can't run. The
+     * card is only shown when this returns a plan, and the plan is checked
+     * again in handle(). Keep plain values in it (entries, strings, numbers).
+     */
+    protected function plan(StatamicUser $user, Request $request): array|string
+    {
+        $entry = $this->findEntry($user, (string) $request['entry']);
+
+        if (! $entry) {
+            return $this->missingEntry($user, (string) $request['entry']);
+        }
+
+        if ($refusal = $this->refusal($user, $entry, ['edit'])) {
+            return $refusal;
+        }
+
+        $from = $entry->get($this->field);
+        $to = trim((string) $request['value']);
+
+        if ($from === $to) {
+            return "The {$this->field} is already \"{$to}\", so there's nothing to change.";
+        }
+
+        return ['entry' => $entry, 'field' => $this->field, 'from' => $from, 'to' => $to];
     }
 
     /**
@@ -24,7 +62,13 @@ class {{ class }} extends WriteTool
      */
     protected function approvalReason(Request $request): string
     {
-        return "Change \"{$request['entry']}\"";
+        $plan = $this->planForApproval($request);
+
+        if (! is_array($plan)) {
+            return "Change the {$this->field} of \"{$request['entry']}\"";
+        }
+
+        return "Change the {$this->field} of {$this->label($plan['entry'])}: \"{$plan['from']}\" → \"{$plan['to']}\"";
     }
 
     public function handle(Request $request): Stringable|string
@@ -32,30 +76,32 @@ class {{ class }} extends WriteTool
         try {
             $user = $this->actingUser();
         } catch (CannotActException $e) {
-            return $this->error($e->getMessage());
+            return $this->error($e->getMessage().' Nothing was changed.');
         }
 
-        $entry = $this->findEntry($user, (string) $request['entry']);
+        // Work the plan out again, and stop if it's not what was approved.
+        $plan = $this->plan($user, $request);
 
-        if (! $entry) {
-            return $this->error($this->missingEntry($user, (string) $request['entry']));
+        if ($problem = $this->approvedPlanProblem($request, $plan)) {
+            return $this->error($problem);
         }
 
-        if ($refusal = $this->refusal($user, $entry, ['edit'])) {
-            return $this->error($refusal);
+        if (is_string($plan)) {
+            return $this->error($plan.' Nothing was changed.');
         }
 
-        // Make the change, e.g. $entry->set('field', $request['value']);
-
+        $entry = $plan['entry'];
+        $entry->set($this->field, $plan['to']);
         $saved = $this->saveAs($entry, $user);
 
-        return json_encode([...$this->summarize($entry), 'saved_as' => $saved]);
+        return json_encode([...$this->summarize($entry), 'saved_as' => $saved], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     public function schema(JsonSchema $schema): array
     {
         return [
             'entry' => $schema->string()->required()->description('The entry\'s id, slug, URL or exact title.'),
+            'value' => $schema->string()->required()->description("The new {$this->field}."),
         ];
     }
 }
