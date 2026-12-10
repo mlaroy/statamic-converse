@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: Approve and Reject buttons in Slack (and other chat apps) left the card pending, because the run resumed without knowing who asked. Cards now remember their asker, and the new `AnswerFailedApprovals` bot middleware tells the person if answering a card fails.
 - Pro: usage and spending caps. Every model call's tokens (input, cached input, output) and estimated cost are recorded; a Usage page shows this month's per person and for the site; each person sees their share on the Assistant page. Monthly caps in tokens or estimated dollars, per person (with role and super user overrides) and per site, through the `EnforceSpendingCaps` bot middleware, with one heads-up at 80%. Answering a card that's already shown always works.
 - The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`).
 - Pro: drafts from PDFs. `inspect_pdf` reads a PDF attached in the chat on the server (text per page and its images); `create_entry` takes `from_file` and `not_in_file`, so the card names the file, the fields filled from it and the ones it didn't have. JPEG images in a PDF can be saved with `upload_attachment`. PDFs over 20 MB or 30 pages are refused (both configurable).
