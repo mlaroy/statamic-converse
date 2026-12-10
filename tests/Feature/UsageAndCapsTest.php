@@ -12,6 +12,9 @@ use Cascadia\StatamicConverse\Usage\UsageRecord;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\TextUsage;
+use Laravel\Ai\Responses\TextResponse;
 use Laravel\Converse\Facades\Converse;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Role;
@@ -46,13 +49,19 @@ class UsageAndCapsTest extends TestCase
     public function test_each_model_call_in_a_chat_is_recorded_for_the_person(): void
     {
         $this->editor();
-        TestAgent::fake(['Hello.']);
+        TestAgent::fake([new TextResponse('Hello.', new TextUsage(1200, 80, cacheReadInputTokens: 1000, cacheWriteInputTokens: 50), new Meta('anthropic', 'claude-sonnet-5-5'))]);
 
         $this->terminal('Hi', 'editor');
 
-        $record = UsageRecord::query()->firstOrFail();
+        // The reply's call; Converse also makes a small call to title the chat.
+        $record = UsageRecord::query()->orderBy('id')->firstOrFail();
+        $this->assertSame(['editor'], UsageRecord::query()->pluck('user_id')->unique()->values()->all());
         $this->assertSame('editor', $record->user_id);
         $this->assertSame('terminal', $record->channel);
+        $this->assertSame(1200, (int) $record->input_tokens);
+        $this->assertSame(1000, (int) $record->cached_input_tokens);
+        $this->assertSame(50, (int) $record->cache_write_tokens);
+        $this->assertSame(80, (int) $record->output_tokens);
     }
 
     public function test_costs_are_estimated_from_prices_with_cached_input_cheaper(): void

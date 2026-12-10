@@ -187,7 +187,8 @@ class SummaryCardsTest extends TestCase
 
         $this->assertLessThanOrEqual(ApprovalList::MAX_LENGTH, mb_strlen($reason));
         $this->assertStringContainsString('more.', $reason);
-        $this->assertNotEmpty($blocks);
+        // The whole summary reaches the card's Reason field.
+        $this->assertSame("*Reason*\n".$reason, collect($blocks)->firstWhere('type', 'section')['fields'][1]['text']);
     }
 
     public function test_a_long_free_list_is_shortened_by_the_same_length_rule(): void

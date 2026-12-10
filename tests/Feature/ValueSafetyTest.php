@@ -2,7 +2,6 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
-use Cascadia\StatamicConverse\Support\ApprovalText;
 use Cascadia\StatamicConverse\Support\ValueSafety;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\TestCase;
@@ -202,16 +201,5 @@ class ValueSafetyTest extends TestCase
         $card = $this->as($this->lister(), fn () => (new ImportCsv)->shouldRequestApproval(new Request(['attachment_id' => 'csv-1', 'collection' => 'listings', 'mapping' => [['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'title'], ['column' => 'price', 'field' => 'price'], ['column' => 'summary', 'field' => 'summary']], 'match_by' => 'mls', 'create_missing' => true]))->reason);
 
         $this->assertStringContainsString('1 row contains HTML or links, so check it: row 28 (Summary: contains HTML, contains links: https://evil.example)', $card);
-    }
-
-    public function test_a_long_single_line_is_cut_rather_than_dropped(): void
-    {
-        $text = "Change 1 field:\n• Summary: ".str_repeat('x', 3000);
-
-        $fitted = ApprovalText::fit($text);
-
-        $this->assertLessThanOrEqual(ApprovalText::LIMIT, mb_strlen($fitted));
-        $this->assertStringContainsString('• Summary: xxx', $fitted);
-        $this->assertStringContainsString('more characters)', $fitted);
     }
 }

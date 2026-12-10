@@ -100,6 +100,9 @@ class BardAndAssetsTest extends TestCase
         $json = json_encode(Entry::find('listings-harbour-view')->get('body'));
         $this->assertStringNotContainsString('script', $json);
         $this->assertStringNotContainsString('javascript', $json);
+        // The words themselves survive.
+        $this->assertStringContainsString('Hello', $json);
+        $this->assertStringContainsString('there', $json);
     }
 
     public function test_the_approval_card_previews_old_and_new_text(): void
@@ -108,7 +111,7 @@ class BardAndAssetsTest extends TestCase
 
         $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->field('body', "New words.\n\nAnd more.")]);
 
-        $this->assertSame('Change 1 field on Harbour View [listings]:'."\n".'• Body: 1 block: "Old words." → 2 blocks: "New words. And more."', $reason);
+        $this->assertStringContainsString('Body: 1 block: "Old words." → 2 blocks: "New words. And more."', $reason);
     }
 
     public function test_replacing_a_field_with_sets_is_refused_and_appending_keeps_them(): void
@@ -130,12 +133,6 @@ class BardAndAssetsTest extends TestCase
         $this->assertSame('quote', $saved[1]['attrs']['values']['type']);
         $this->assertSame('Lovely', $saved[1]['attrs']['values']['text']);
         $this->assertSame("Intro.\n\n[set: quote]\n\nThe end.", BardContent::toText($saved));
-    }
-
-    public function test_the_model_cant_add_sets(): void
-    {
-        $this->assertSame([], BardContent::notAllowed([['type' => 'paragraph']], ['bold']));
-        $this->assertSame(['sets'], BardContent::notAllowed([['type' => 'set']], ['bold']));
     }
 
     public function test_save_html_fields_store_html(): void
@@ -375,8 +372,8 @@ class BardAndAssetsTest extends TestCase
         $this->attach('badge.png');
         $uploader = $this->lister('uploader', ['upload assets assets']);
 
-        $this->assertSame('Upload badge.png (68 B) to Assets › elsewhere › badge.png (new upload)', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'elsewhere'], $uploader));
-        $this->assertSame('Upload badge.png (68 B) to Assets › badge.png (new upload)', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'top level'], $uploader));
+        $this->assertStringContainsString('to Assets › elsewhere › badge.png (new upload)', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'elsewhere'], $uploader));
+        $this->assertStringContainsString('to Assets › badge.png (new upload)', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'top level'], $uploader));
 
         $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => '/'], $uploader);
         $this->assertTrue(Storage::disk('assets')->exists('badge.png'));

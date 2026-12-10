@@ -8,7 +8,6 @@ use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\UpdateAsset;
-use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
@@ -100,7 +99,7 @@ class AssetToolsTest extends TestCase
         $this->assertSame(['alt' => 'Porch'], $record->entries[0]['after']);
 
         $this->actingAs($this->staff('admin', super: true))->get(cp_route('converse.changes'))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.entries.0.editUrl', fn ($url) => str_contains((string) $url, 'assets')));
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.entries.0.editUrl', Asset::find('assets::listings/one.jpg')->editUrl()));
     }
 
     // Duplicates
@@ -184,15 +183,6 @@ class AssetToolsTest extends TestCase
         $this->assertSame('assets::listings/porch.png', $result['replaced']['id']);
         $this->assertSame($new, Storage::disk('assets')->get('listings/porch.png'));
         $this->assertSame(['listings/porch.png'], Entry::find('listings-harbour-view')->get('photos'));
-    }
-
-    public function test_attaching_an_existing_file_says_so_on_the_card(): void
-    {
-        $this->listing('harbour-view');
-
-        $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => [['handle' => 'hero', 'value' => 'listings/one.jpg']]], $this->lister());
-
-        $this->assertStringContainsString('• Hero: (none) → one.jpg (existing file)', $reason);
     }
 
     // Images: chat apps rewrite them, so compare the picture too

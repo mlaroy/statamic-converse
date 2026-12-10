@@ -2,7 +2,6 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
-use Cascadia\StatamicConverse\Ai\KeepCsvOnServer;
 use Cascadia\StatamicConverse\Ai\KeepFilesOnServer;
 use Cascadia\StatamicConverse\Support\PdfException;
 use Cascadia\StatamicConverse\Support\PdfFile;
@@ -133,7 +132,6 @@ class PdfDraftTest extends TestCase
 
         $this->assertStringContainsString('[Attached PDF "brochure.pdf" is kept on the server. Use list_chat_files for its id, then inspect_pdf to read it.]', $run()->content);
         $this->assertTrue($run()->attachments->isEmpty());
-        $this->assertInstanceOf(KeepFilesOnServer::class, new KeepCsvOnServer);
 
         config(['statamic.editions.addons.mlaroy/statamic-converse' => 'free']);
 

@@ -2,10 +2,14 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\ChatsInTheControlPanel;
+use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
+use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Facades\Converse;
@@ -17,7 +21,25 @@ use Statamic\Facades\Entry;
  */
 class ApprovedPlanTest extends TestCase
 {
+    use CallsTools;
     use ChatsInTheControlPanel;
+    use HasListings;
+
+    protected ?string $edition = 'pro';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->setUpListings();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownListings();
+
+        parent::tearDown();
+    }
 
     private function super()
     {
@@ -135,5 +157,101 @@ class ApprovedPlanTest extends TestCase
         $this->assertArrayNotHasKey('error', $this->toolResult());
         $this->assertTrue(Entry::find('pages-about')->published());
         $this->assertTrue(Entry::find('pages-contact')->published());
+    }
+
+    // Pro tools
+
+    public function test_a_change_made_after_the_card_is_refused_at_run_time(): void
+    {
+        $this->listing('harbour-view');
+        $request = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]], 'call-m2');
+        $user = $this->lister();
+
+        $this->assertNotNull($this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($request)));
+
+        // Someone else edits the entry before the person approves.
+        Entry::find('listings-harbour-view')->set('price', 450000)->save();
+
+        $result = json_decode($this->as($user, fn () => (new UpdateEntry)->handle($request)), true);
+
+        $this->assertStringContainsString('This changed since you approved it', $result['error']);
+        $this->assertSame(450000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_an_unchanged_field_change_runs(): void
+    {
+        $this->listing('harbour-view');
+        $request = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]], 'call-same');
+        $user = $this->lister();
+
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($request));
+        $this->as($user, fn () => (new UpdateEntry)->handle($request));
+
+        $this->assertSame(525000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_a_csv_row_created_since_the_card_refuses_the_import(): void
+    {
+        $this->listing('harbour-view', ['mls' => 'A100']);
+        $this->attachFile('listings.csv', "mls,title,price\nA100,Harbour View,525000\nA200,Garden Suite,1\n", id: 'csv-1');
+        $arguments = ['attachment_id' => 'csv-1', 'collection' => 'listings', 'mapping' => [['column' => 'mls', 'field' => 'mls'], ['column' => 'title', 'field' => 'title'], ['column' => 'price', 'field' => 'price']], 'match_by' => 'mls'];
+        $request = new Request($arguments, 'call-csv');
+        $user = $this->lister();
+
+        $this->as($user, fn () => (new ImportCsv)->shouldRequestApproval($request));
+        $this->listing('garden-suite', ['mls' => 'A200']);
+
+        $result = json_decode($this->as($user, fn () => (new ImportCsv)->handle($request)), true);
+
+        $this->assertStringContainsString('This changed since you approved it', $result['error']);
+        $this->assertSame(100000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    public function test_adding_a_set_runs_after_approval(): void
+    {
+        $this->listing('harbour-view', ['story' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Intro.']]]]]);
+        $request = new Request(['entry' => 'harbour-view', 'sets' => [['field' => 'story', 'action' => 'add', 'type' => 'quote', 'values' => [['handle' => 'text', 'value' => 'New']]]]], 'call-add-set');
+        $user = $this->lister();
+
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($request));
+        $result = json_decode($this->as($user, fn () => (new UpdateEntry)->handle($request)), true);
+
+        $this->assertArrayNotHasKey('error', $result);
+        $this->assertSame('New', Entry::find('listings-harbour-view')->get('story')[1]['attrs']['values']['text']);
+    }
+
+    public function test_publishing_an_entry_edited_since_the_card_is_refused(): void
+    {
+        $this->listing('harbour-view', published: false);
+        $this->listing('garden-suite', published: false);
+        $request = new Request(['entries' => ['harbour-view', 'garden-suite']], 'call-pub-drift');
+        $user = $this->staff('super', super: true);
+
+        $this->as($user, fn () => (new PublishEntries)->shouldRequestApproval($request));
+        // One of them is published elsewhere; the rest of the plan still applies, so only the fingerprint can stop it.
+        Entry::find('listings-garden-suite')->published(true)->save();
+
+        $result = json_decode($this->as($user, fn () => (new PublishEntries)->handle($request)), true);
+
+        $this->assertStringContainsString('This changed since you approved it', $result['error']);
+        $this->assertFalse(Entry::find('listings-harbour-view')->published());
+    }
+
+    public function test_two_approved_changes_to_different_fields_of_one_entry_both_run(): void
+    {
+        $this->listing('harbour-view');
+        $user = $this->lister();
+        $price = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]], 'call-price');
+        $summary = new Request(['entry' => 'harbour-view', 'fields' => [['handle' => 'summary', 'value' => 'Lovely']]], 'call-summary');
+
+        // Both cards are shown, then both approved together.
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($price));
+        $this->as($user, fn () => (new UpdateEntry)->shouldRequestApproval($summary));
+        $this->as($user, fn () => (new UpdateEntry)->handle($price));
+        $result = json_decode($this->as($user, fn () => (new UpdateEntry)->handle($summary)), true);
+
+        $this->assertArrayNotHasKey('error', $result);
+        $this->assertSame(525000, Entry::find('listings-harbour-view')->get('price'));
+        $this->assertSame('Lovely', Entry::find('listings-harbour-view')->get('summary'));
     }
 }
