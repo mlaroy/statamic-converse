@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\SiteAssistant;
+use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
 use Laravel\Converse\Facades\Converse;
 
 /*
@@ -11,4 +12,6 @@ use Laravel\Converse\Facades\Converse;
  * Try it in the terminal: php artisan converse:chat assistant --user=<statamic user id>
  */
 Converse::agent('assistant', SiteAssistant::class)
-    ->connections(['cp', 'terminal']);
+    ->connections(['cp', 'terminal'])
+    // Tells the person when answering a card with a chat app button fails.
+    ->middleware(AnswerFailedApprovals::class);

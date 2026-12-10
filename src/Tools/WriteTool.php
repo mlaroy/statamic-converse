@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Tools;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\ApprovalAskers;
 use Cascadia\StatamicConverse\Support\ApprovalText;
 use Cascadia\StatamicConverse\Tools\Concerns\WritesAsStatamicUser;
 use Illuminate\Container\Container;
@@ -50,6 +51,12 @@ abstract class WriteTool implements Approvable, Tool
 
     final public function shouldRequestApproval(Request $request): ?Approval
     {
+        // Remember who asked; on a chat app button's resume, find them again.
+        if ($thread = Container::getInstance()->make(ThreadContext::class)->thread()) {
+            ApprovalAskers::remember($thread, $request->toolCallId());
+            ApprovalAskers::resume($thread, $request->toolCallId());
+        }
+
         $plan = $this->planForApproval($request);
 
         $this->rememberPlan($request, $plan);
@@ -161,9 +168,12 @@ abstract class WriteTool implements Approvable, Tool
 
     protected function planKey(Request $request): string
     {
+        // By channel, not thread id: a chat app button resumes on a thread
+        // built from the button, whose id can differ. Tool call ids are unique.
         $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+        $where = $thread ? $thread->connection().':'.$thread->channel()->id() : '';
 
-        return 'statamic-converse:plan:'.sha1(static::class.'|'.$thread?->id().'|'.$request->toolCallId());
+        return 'statamic-converse:plan:'.sha1(static::class.'|'.$where.'|'.$request->toolCallId());
     }
 
     /**

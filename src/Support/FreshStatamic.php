@@ -30,6 +30,7 @@ class FreshStatamic
     public static function reset(): void
     {
         App::forgetInstance(BlinkStore::class);
+        ApprovalAskers::reset();
         Blink::clearResolvedInstance(BlinkStore::class);
     }
 }
