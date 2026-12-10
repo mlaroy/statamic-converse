@@ -113,8 +113,9 @@ class SlackDriver extends ConverseSlackDriver
     }
 
     /**
-     * Slack sends block_actions from a DM with the channel named
-     * "directmessage"; DM channel ids start with "D".
+     * DM channel ids start with "D". Slack also names a DM's channel
+     * "directmessage" in block_actions, but the name alone isn't trusted:
+     * only the id says it's a DM.
      *
      * @param  array<string, mixed>  $payload
      */
@@ -122,6 +123,6 @@ class SlackDriver extends ConverseSlackDriver
     {
         $id = (string) ($payload['channel']['id'] ?? $payload['container']['channel_id'] ?? '');
 
-        return ($payload['channel']['name'] ?? null) === 'directmessage' || str_starts_with($id, 'D');
+        return str_starts_with($id, 'D');
     }
 }

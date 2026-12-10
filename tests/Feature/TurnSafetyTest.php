@@ -53,11 +53,13 @@ class TurnSafetyTest extends TestCase
 
     private function linkSlack(string $chatId, string $statamicId): void
     {
-        Schema::create('test_accounts', function (Blueprint $table) {
-            $table->id();
-            $table->string('statamic_id');
-            $table->timestamps();
-        });
+        if (! Schema::hasTable('test_accounts')) {
+            Schema::create('test_accounts', function (Blueprint $table) {
+                $table->id();
+                $table->string('statamic_id');
+                $table->timestamps();
+            });
+        }
 
         app(AccountLinker::class)->link('slack', new ConverseUser($chatId), LinkedAccount::create(['statamic_id' => $statamicId]));
     }
@@ -247,13 +249,30 @@ class TurnSafetyTest extends TestCase
         $this->staff('editor-2', ['access cp', 'use converse assistant']);
         $this->staff('other', ['access cp', 'use converse assistant']);
         $this->linkSlack('U0123', 'editor-2');
+        $this->linkSlack('U0456', 'other');
 
-        // Someone else's click resolves to them, and an unlinked click to nobody;
-        // Converse itself only lets the asker answer the card.
+        // Converse itself only lets the asker answer the card; if anyone else's
+        // click got through, it would act as them, never as the asker.
+        [, $thread] = $this->clicked($this->blockActions('D0CQHES3VHT', 'directmessage', user: 'U0456'));
+        $this->assertSame('other', app(ThreadContext::class)->for($thread, fn () => app(ActingUser::class)->resolve())->id());
+
         [, $thread] = $this->clicked($this->blockActions('D0CQHES3VHT', 'directmessage', user: 'U-NOT-LINKED'));
-
         $this->expectException(CannotActException::class);
         app(ThreadContext::class)->for($thread, fn () => app(ActingUser::class)->resolve());
+    }
+
+    public function test_only_a_d_channel_id_makes_a_click_a_direct_message(): void
+    {
+        // The channel name alone isn't trusted.
+        $this->assertFalse(SlackDriver::isDirectMessageChannel($this->blockActions('C0123GENERAL', 'directmessage')));
+        [$action] = $this->clicked($this->blockActions('C0123GENERAL', 'directmessage'));
+        $this->assertFalse($action->isDirectMessage());
+
+        // Without a channel object, the container's channel id still counts.
+        $payload = $this->blockActions('D0CQHES3VHT', 'directmessage');
+        unset($payload['channel']);
+        $this->assertTrue(SlackDriver::isDirectMessageChannel($payload));
+        $this->assertTrue(SlackDriver::isDirectMessageChannel($this->blockActions('D0CQHES3VHT', 'some-name')));
     }
 
     public function test_a_failed_button_answer_is_explained_and_logged(): void
