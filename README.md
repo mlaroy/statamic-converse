@@ -127,6 +127,7 @@ Things that aren't obvious until they bite:
 - **The search index builds once, then keeps itself up to date** whenever entries are saved. If you change which fields it covers, rebuild it: `php please search:update <index>`.
 - **Chat apps need a public HTTPS address.** Slack and the others send messages to your site, so `*.test` sites can't receive them. Locally, share the site with `herd share`, Expose or ngrok. Free share addresses usually change each time they start, so the chat app's settings need updating when that happens.
 - **Two names for the same person.** In Slack, the bot acts as whoever linked that Slack account. A shared Slack login means a shared Statamic user, so link personal accounts only.
+- **The add-on replaces Converse's Slack, Teams and Telegram drivers.** It registers its own versions with `ConverseManager::extend()`. The Slack one marks button clicks in a direct message as direct messages (Converse 1.1 doesn't, so Approve and Reject would otherwise fail) and follows Slack's file redirects, and all three show approval-card arguments as `STATAMIC_CONVERSE_CARD_ARGUMENTS` says. If your app also calls `extend('slack')`, `extend('teams')` or `extend('telegram')`, whichever registers last wins: extend the add-on's driver classes (`Cascadia\StatamicConverse\Support\SlackDriver`, `Support\Drivers\TeamsDriver`, `Support\Drivers\TelegramDriver`) instead of Converse's, so both sets of changes apply.
 
 ## Settings
 
