@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 (unreleased)
+
+- Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on answered "I only work in direct messages" and the change never ran. The add-on now registers a small subclass of Converse's Slack driver that marks those clicks correctly. If your app also extends Converse's `slack` driver, extend `Cascadia\StatamicConverse\Support\SlackDriver` instead.
+
 ## 0.1.3 (2026-12-09)
 
 - Long approval messages are shortened to fit every chat app. Slack refuses a card over 2000 characters, so a big batch with long titles never reached Slack. The list of entries now ends with "…and N more" when it would be too long; the first and last lines are kept.
