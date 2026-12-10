@@ -2,10 +2,13 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Support\CardArguments;
 use Cascadia\StatamicConverse\Support\Drivers\TeamsDriver;
 use Cascadia\StatamicConverse\Support\Drivers\TelegramDriver;
+use Cascadia\StatamicConverse\Tests\Fixtures\RenameEntry;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
@@ -42,10 +45,47 @@ class SlackCardsTest extends TestCase
     {
         config(['statamic-converse.card_arguments' => 'readable']);
         $this->entry('pages', 'about');
+        $editor = $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries']);
 
-        $text = $this->card('publish_entries', ['entries' => ['pages-about', 'missing-id']]);
+        $text = $this->as($editor, fn () => $this->card('publish_entries', ['entries' => ['pages-about', 'missing-id']]));
 
         $this->assertStringContainsString('About (about), missing-id', $text);
+    }
+
+    public function test_readable_cards_only_name_entries_the_person_asking_can_view(): void
+    {
+        config(['statamic-converse.card_arguments' => 'readable']);
+        $this->entry('pages', 'about');
+        $this->entry('articles', 'secret-plans');
+        $editor = $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries']);
+
+        $text = $this->as($editor, fn () => $this->card('publish_entries', ['entries' => ['pages-about', 'articles-secret-plans']]));
+
+        $this->assertStringContainsString('About (about)', $text);
+        $this->assertStringContainsString('articles-secret-plans', $text);
+        $this->assertStringNotContainsString('Secret Plans', $text);
+
+        // Nobody behind the turn: nothing is named.
+        $this->assertStringNotContainsString('About (about)', $this->card('publish_entries', ['entries' => ['pages-about']]));
+    }
+
+    public function test_a_sites_own_write_tool_keeps_its_arguments_on_cards(): void
+    {
+        app(ToolRegistry::class)->register(RenameEntry::class);
+
+        $this->assertNotContains('rename_entry', CardArguments::ownTools());
+        $this->assertContains('publish_entries', CardArguments::ownTools());
+
+        foreach (['none', 'readable'] as $mode) {
+            config(['statamic-converse.card_arguments' => $mode]);
+
+            $text = $this->card('rename_entry', ['entry' => 'pages-about', 'title' => 'New name'], 'Rename an entry');
+            $this->assertStringContainsString('New name', $text, $mode);
+            $this->assertStringContainsString('pages-about', $text, $mode);
+        }
+
+        config(['statamic-converse.card_arguments' => 'none']);
+        $this->assertStringNotContainsString('pages-contact', $this->card('publish_entries', ['entries' => ['pages-contact']]));
     }
 
     public function test_raw_keeps_converses_arguments_and_other_tools_always_show_theirs(): void
@@ -71,7 +111,7 @@ class SlackCardsTest extends TestCase
     public function test_the_control_panel_details_follow_the_same_setting(): void
     {
         $this->entry('pages', 'about');
-        $user = $this->staff('editor', ['access cp', 'use converse assistant']);
+        $user = $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries']);
         $url = fn ($tool) => cp_route('converse.card-arguments', ['tool' => $tool, 'arguments' => json_encode(['entries' => ['pages-about']])]);
 
         $this->actingAs($user)->get(cp_route('converse.assistant'))->assertOk()
@@ -86,6 +126,20 @@ class SlackCardsTest extends TestCase
         $this->assertSame(['entries' => ['pages-about']], $this->actingAs($user)->getJson($url('a_sites_own_tool'))->json('arguments'));
 
         $this->actingAs($this->staff('nobody', ['access cp']))->getJson($url('publish_entries'))->assertForbidden();
+    }
+
+    public function test_the_control_panel_details_never_name_an_entry_the_user_cant_view(): void
+    {
+        config(['statamic-converse.card_arguments' => 'readable']);
+        $this->entry('articles', 'secret-plans');
+        $user = $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries']);
+        $url = cp_route('converse.card-arguments', ['tool' => 'publish_entries', 'arguments' => json_encode(['entries' => ['articles-secret-plans']])]);
+
+        $response = $this->actingAs($user)->getJson($url)->assertOk();
+
+        $this->assertSame(['entries' => 'articles-secret-plans'], $response->json('arguments'));
+        $this->assertStringNotContainsString('Secret Plans', $response->getContent());
+        $this->assertStringNotContainsString('secret-plans (', $response->getContent());
     }
 
     public function test_telegram_puts_a_multi_line_reason_below_the_table_one_line_each(): void

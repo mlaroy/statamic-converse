@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: with `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable`, approval cards and the control panel's Details only name entries (title and slug) the person can view. Others stay as their id, so the readable view can't be used to learn titles of entries someone can't open.
+- Fixed: a site's or a tool pack's own write tools show their arguments on approval cards again, as the README says. Only the add-on's own tools hide them.
 - Approval cards, CSV previews and the change log show big numbers with thousands separators (Price: 699,000). Numbers under 10,000, such as years, stay as they are.
 - Pro: uploads recognise the same picture even when a chat app changed the file (Slack strips image metadata, so the bytes differ). Identical pixels count as the same image and it's reused ("already in the library (same image)"); a picture that only looks the same (resized or saved again) is never reused without asking. Uses GD; without it, files are compared byte for byte as before.
 - Telegram approval cards list each change on its own line. Telegram runs a table cell's lines together, so a reason over several lines now goes below the table.
