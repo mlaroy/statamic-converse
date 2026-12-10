@@ -79,7 +79,7 @@ Current limits:
 
 - On the free edition, the basic tools cover finding, reading, publishing and unpublishing entries. Editing fields and Bard content is up to the tools you write, or Pro.
 - Pro's `update_entry_fields` refuses replicator, grid, entries and some other fieldtypes for now, and the assistant can't create asset folders yet.
-- Teams uses the same linked-account code as Slack and Telegram, but hasn't been tested live yet.
+- Teams uses the same linked-account code as Slack and Telegram, but hasn't been tested in a live environment yet.
 
 ## Documentation
 
