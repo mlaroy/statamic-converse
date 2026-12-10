@@ -6,7 +6,7 @@
 - README: how the add-on's small subclasses of Converse's Slack, Teams and Telegram drivers work, and how to extend them if your app has its own.
 - Fixed: some Slack files (PDFs, for example) failed to download with "status [302]", because Slack sends them on to a signed slack-files.com address. The add-on's Slack driver follows that redirect, at most twice, only to Slack's own file hosts, and sends the bot token only to Slack's API file host.
 - Approval cards no longer show the tool's raw arguments (entry ids) under the reason, which already lists every change: in Slack, Teams and Telegram, and in the control panel, where Details is hidden for the add-on's own tools. `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable` shows a short version with entries by title everywhere (the control panel's Details fetches it), `raw` shows them as before. A site's own tools always show their arguments.
-- Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on refused to act and the card stayed pending, and the reply after an approval could fail on Anthropic ("Invalid signature in thinking block") because the tool list had changed. The add-on now uses a Slack driver that marks those clicks correctly. The new `AnswerFailedApprovals` bot middleware tells the person if answering a card still fails, and says when the approved change itself went through.
+- The new `AnswerFailedApprovals` bot middleware tells the person if answering a chat app approval card fails, and says when the approved change itself went through.
 - The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`), so Anthropic bills most of each reply's input at the cached rate.
 - What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval, nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
 - Approval cards cut one very long line short (with how many characters are left) instead of dropping it.
@@ -15,6 +15,10 @@
 - Answered approvals stay in the chat as a short line where the card was ("Approved: Publish 1 entry on the live website"), with who and when on hover, and they're still there after a reload.
 - The approval card's Details toggle is a Statamic button with a chevron and the control panel's own focus ring, instead of the browser's default disclosure triangle.
 - On a queue worker, each Converse job starts with a fresh Statamic cache, so blueprints edited while the worker runs reach the bot without a restart.
+
+## 0.1.4 (unreleased)
+
+- Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on answered "I only work in direct messages" and the change never ran. The add-on now registers a small subclass of Converse's Slack driver that marks those clicks correctly. If your app also extends Converse's `slack` driver, extend `Cascadia\StatamicConverse\Support\SlackDriver` instead.
 
 ## 0.1.3 (2026-12-09)
 
