@@ -179,7 +179,7 @@ class WriteToolsTest extends TestCase
         $this->assertStringContainsString('Nothing was changed', $result['error']);
         $this->assertFalse(Entry::find('pages-news')->published());
         $this->assertSame('articles-news', $byId['published'][0]['id']);
-        $this->assertFalse(Entry::find('pages-news')->published());
+        $this->assertTrue(Entry::find('articles-news')->published());
     }
 
     public function test_a_change_that_would_be_refused_gets_no_card_and_tells_the_model_why(): void

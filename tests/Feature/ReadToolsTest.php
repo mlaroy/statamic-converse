@@ -73,8 +73,12 @@ class ReadToolsTest extends TestCase
         $bySlug = $this->as($user, fn () => json_decode((new GetEntry)->handle(new Request(['entry' => 'about-our-pricing'])), true));
         $byId = $this->as($user, fn () => json_decode((new GetEntry)->handle(new Request(['entry' => 'articles-about-our-pricing'])), true));
 
-        $this->assertArrayHasKey('error', $bySlug);
-        $this->assertArrayHasKey('error', $byId);
+        $missing = $this->as($user, fn () => json_decode((new GetEntry)->handle(new Request(['entry' => 'no-such-entry'])), true));
+
+        // Same answer as for an entry that doesn't exist, so nothing leaks.
+        $this->assertSame(str_replace('no-such-entry', 'about-our-pricing', $missing['error']), $bySlug['error']);
+        $this->assertSame(str_replace('no-such-entry', 'articles-about-our-pricing', $missing['error']), $byId['error']);
+        $this->assertStringNotContainsString('articles', $bySlug['error']);
     }
 
     public function test_reads_need_the_assistant_permission_and_a_known_user(): void
