@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pro: summary cards for big batches only say "Every entry is listed in full in the request details" when they are, with `STATAMIC_CONVERSE_CARD_ARGUMENTS=raw`. With the default (`none`) or `readable` the details don't list every entry, so the card no longer claims they do.
 - Pro: fixed spending caps letting a capped person carry on by replying "ok" or "yes". Those count as answering a card only while one is really waiting in that chat; otherwise the cap applies as usual.
 - Pro, security: Markdown fields could still get raw HTML through the cleanup when it was dressed up as code (an escaped backtick, `~~~` in the middle of a line) or rebuilt from pieces. What counts as code is now decided by the same Markdown parser Statamic renders with, and the result is checked again before it's saved. Links with brackets in their text lose unsafe addresses too.
 - Fixed: with `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable`, approval cards and the control panel's Details only name entries (title and slug) the person can view. Others stay as their id, so the readable view can't be used to learn titles of entries someone can't open.

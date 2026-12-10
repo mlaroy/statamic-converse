@@ -13,7 +13,8 @@ use Illuminate\Support\Str;
  * line per entry. On Pro, a list longer than SummaryCards::FROM becomes a
  * summary, e.g. "Publish 40 entries in Listings on the live website.", with
  * counts, every entry that will be refused, the first few of the rest, and
- * a pointer to the full list in the request's details. The same text goes to
+ * (only when the card really shows it) a pointer to the full list in the
+ * request's details. The same text goes to
  * the CP chat and to Slack, where a card's reason must stay under 2000
  * characters.
  *
@@ -119,7 +120,18 @@ class ApprovalList
             $sections[] = ($refused->isNotEmpty() ? "The rest include:\n" : "Including:\n").$this->lines($rest->take($restShown), $rest->count() - $restShown);
         }
 
-        return $intro."\n\n".implode("\n\n", $sections)."\n\nEvery entry is listed in full in the request details.";
+        return $intro."\n\n".implode("\n\n", $sections).($this->detailsListEveryEntry() ? "\n\nEvery entry is listed in full in the request details." : '');
+    }
+
+    /**
+     * Whether the card's details really list every entry. Only with
+     * card_arguments = raw: "none" hides the add-on's tools' arguments and
+     * "readable" names only the first 10, so pointing there would promise a
+     * list the person can't see.
+     */
+    protected function detailsListEveryEntry(): bool
+    {
+        return config('statamic-converse.card_arguments', 'none') === 'raw';
     }
 
     /**

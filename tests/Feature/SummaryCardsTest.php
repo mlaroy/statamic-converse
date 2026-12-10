@@ -105,7 +105,23 @@ class SummaryCardsTest extends TestCase
         $this->assertStringContainsString('• Listing 5 [listings]', $reason);
         $this->assertStringNotContainsString('• Listing 6 [listings]', $reason);
         $this->assertStringContainsString('…and 35 more.', $reason);
-        $this->assertStringEndsWith('Every entry is listed in full in the request details.', $reason);
+    }
+
+    public function test_a_summary_only_points_to_the_details_when_they_list_every_entry(): void
+    {
+        $this->pro();
+        $entries = $this->listings(40);
+
+        // "none" (the default) hides the details; "readable" names only 10.
+        foreach (['none', 'readable'] as $mode) {
+            config(['statamic-converse.card_arguments' => $mode]);
+
+            $this->assertStringNotContainsString('request details', $this->reason($entries), $mode);
+            $this->assertStringEndsWith('…and 35 more.', $this->reason($entries), $mode);
+        }
+
+        config(['statamic-converse.card_arguments' => 'raw']);
+        $this->assertStringEndsWith('Every entry is listed in full in the request details.', $this->reason($entries));
     }
 
     public function test_a_summary_lists_refused_items_first(): void
