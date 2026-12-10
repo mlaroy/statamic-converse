@@ -251,6 +251,20 @@ class TurnSafetyTest extends TestCase
         app(ThreadContext::class)->for($thread, fn () => app(ActingUser::class)->resolve());
     }
 
+    public function test_with_channels_on_a_click_in_a_channel_acts_for_whoever_clicked(): void
+    {
+        config(['statamic-converse.channels' => true]);
+        $this->staff('editor-2', ['access cp', 'use converse assistant']);
+        $this->staff('other', ['access cp', 'use converse assistant']);
+        $this->linkSlack('U0123', 'editor-2');
+        $this->linkSlack('U0456', 'other');
+
+        [$action, $thread] = $this->clicked($this->blockActions('C0123GENERAL', 'general', user: 'U0456'));
+
+        $this->assertFalse($action->isDirectMessage());
+        $this->assertSame('other', app(ThreadContext::class)->for($thread, fn () => app(ActingUser::class)->resolve())->id());
+    }
+
     public function test_only_a_d_channel_id_makes_a_click_a_direct_message(): void
     {
         // The channel name alone isn't trusted.
