@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pro: a CSV column named `_row` no longer overwrites the row numbers the import reports; it's read as `_row 2`.
+- Pro: the note that tells the model a CSV or PDF is kept on the server quotes the file name safely, so a name with quotes, brackets or line breaks can't add text of its own to the model's instructions.
 - Fixed: a Slack button click only counts as coming from a direct message when its channel id is a DM id (starting with "D"). The channel's name alone ("directmessage") is no longer trusted.
 - Pro: summary cards for big batches only say "Every entry is listed in full in the request details" when they are, with `STATAMIC_CONVERSE_CARD_ARGUMENTS=raw`. With the default (`none`) or `readable` the details don't list every entry, so the card no longer claims they do.
 - Pro: fixed spending caps letting a capped person carry on by replying "ok" or "yes". Those count as answering a card only while one is really waiting in that chat; otherwise the cap applies as usual.

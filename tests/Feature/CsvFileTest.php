@@ -21,6 +21,14 @@ class CsvFileTest extends TestCase
         $this->assertSame(',', $file->delimiter);
     }
 
+    public function test_a_column_named_row_cant_overwrite_the_row_number(): void
+    {
+        $file = CsvFile::parse("_row,title\n99,Harbour View\n");
+
+        $this->assertSame(['_row 2', 'title'], $file->headers);
+        $this->assertSame(['_row' => '2', '_row 2' => '99', 'title' => 'Harbour View'], $file->rows[0]);
+    }
+
     public function test_a_byte_order_mark_and_windows_line_endings(): void
     {
         $file = CsvFile::parse("\xEF\xBB\xBFtitle,price\r\nHarbour View,1\r\n");

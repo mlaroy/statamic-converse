@@ -190,7 +190,8 @@ class CsvFile
         }
 
         $headers = [];
-        $taken = [];
+        // "_row" holds each row's line number, so a column can't have that name.
+        $taken = ['_row' => true];
 
         foreach ($cells as $index => $cell) {
             $header = trim((string) $cell) ?: 'column '.($index + 1);
