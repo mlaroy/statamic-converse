@@ -56,7 +56,7 @@ class InspectPdf implements Tool
         $file = ChatFiles::find(Container::getInstance()->make(ThreadContext::class)->thread(), $id);
 
         if (! $file) {
-            return $this->error("There's no file [{$id}] attached in this chat. list_chat_files shows the ones there are.");
+            return $this->error(ChatFiles::notFound(Container::getInstance()->make(ThreadContext::class)->thread(), $id));
         }
 
         $name = (string) ($file->name() ?: basename((string) $file->path()));

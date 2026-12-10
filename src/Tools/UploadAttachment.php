@@ -217,7 +217,7 @@ class UploadAttachment extends WriteTool
         $attachment = ChatFiles::find($thread, $id);
 
         if (! $attachment) {
-            return "There's no file [{$id}] attached in this chat. list_chat_files shows the ones there are.";
+            return ChatFiles::notFound($thread, $id);
         }
 
         // Where it goes: the entry's field, or a container and folder.

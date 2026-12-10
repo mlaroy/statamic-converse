@@ -46,9 +46,11 @@ class ListChatFiles implements Tool
             return $this->error($e->getMessage());
         }
 
-        $files = ChatFiles::in(Container::getInstance()->make(ThreadContext::class)->thread());
+        $thread = Container::getInstance()->make(ThreadContext::class)->thread();
+        $files = ChatFiles::in($thread);
+        $failed = ChatFiles::unavailable($thread);
 
-        return json_encode([
+        return json_encode(array_filter([
             'files' => $files->map(fn (Attachment $file): array => array_filter([
                 'id' => $file->reference(),
                 'name' => $file->label(),
@@ -56,7 +58,12 @@ class ListChatFiles implements Tool
                 'media_type' => $file->mediaType(),
                 'size' => $file->size() !== null ? Str::fileSizeForHumans($file->size(), 0) : null,
             ]))->all(),
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            // Sent, but never downloaded: say so plainly, don't guess why.
+            'not_downloaded' => $failed->map(fn (Attachment $file): array => [
+                'name' => $file->label(),
+                'note' => ChatFiles::couldntDownload($thread, $file),
+            ])->values()->all() ?: null,
+        ], fn ($value) => $value !== null), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     public function schema(JsonSchema $schema): array

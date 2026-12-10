@@ -24,7 +24,7 @@ trait ReadsChatCsv
         $file = ChatFiles::find(Container::getInstance()->make(ThreadContext::class)->thread(), $id);
 
         if (! $file) {
-            return "There's no file [{$id}] attached in this chat. list_chat_files shows the ones there are.";
+            return ChatFiles::notFound(Container::getInstance()->make(ThreadContext::class)->thread(), $id);
         }
 
         $name = (string) ($file->name() ?: basename((string) $file->path()));

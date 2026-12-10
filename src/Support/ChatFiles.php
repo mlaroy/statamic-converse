@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Support;
 use Illuminate\Container\Container;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Contracts\ConversationStore;
@@ -76,6 +77,49 @@ class ChatFiles
         }
 
         return static::in($thread)->first(fn (Attachment $file): bool => $file->reference() === $id);
+    }
+
+    /**
+     * Files people sent that couldn't be downloaded from the chat app (each
+     * with Converse's reason in unavailable()).
+     *
+     * @return Collection<int, Attachment>
+     */
+    public static function unavailable(?Thread $thread): Collection
+    {
+        if (! $thread) {
+            return collect();
+        }
+
+        return rescue(fn () => collect(Container::getInstance()->make(ConversationStore::class)->messages($thread, self::MAX_MESSAGES))
+            ->flatMap(fn ($message) => method_exists($message, 'unavailableAttachments') ? $message->unavailableAttachments() : [])
+            ->filter(fn ($file) => $file instanceof Attachment)
+            ->values(), collect(), report: false);
+    }
+
+    /**
+     * What to say when a file id isn't found: plainly that a file couldn't
+     * be downloaded, when that's what happened, so it isn't mistaken for a
+     * broken or protected file.
+     */
+    public static function notFound(?Thread $thread, string $id): string
+    {
+        $failed = static::unavailable($thread);
+        $match = $failed->first(fn (Attachment $file) => $file->reference() === trim($id) || $file->label() === trim($id)) ?? ($failed->count() === 1 ? $failed->first() : null);
+
+        if ($match) {
+            return static::couldntDownload($thread, $match);
+        }
+
+        return "There's no file [{$id}] attached in this chat. list_chat_files shows the ones there are.";
+    }
+
+    public static function couldntDownload(?Thread $thread, Attachment $file): string
+    {
+        $driver = $thread ? (string) (config("converse.connections.{$thread->connection()}.driver") ?? $thread->connection()) : '';
+        $app = in_array($driver, ['', 'web', 'terminal'], true) ? 'the chat' : Str::headline($driver);
+
+        return "I couldn't download {$file->label()} from {$app}, so I haven't read it (it isn't that the file is damaged). Ask the person to send it again.";
     }
 
     public static function isPdf(Attachment $file): bool

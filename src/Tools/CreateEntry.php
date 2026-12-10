@@ -259,7 +259,7 @@ class CreateEntry extends WriteTool
             $file = ChatFiles::find(Container::getInstance()->make(ThreadContext::class)->thread(), (string) $request['from_file']);
 
             if (! $file) {
-                return "There's no file [{$request['from_file']}] attached in this chat. list_chat_files shows the ones there are.";
+                return ChatFiles::notFound(Container::getInstance()->make(ThreadContext::class)->thread(), (string) $request['from_file']);
             }
 
             $source = (string) ($file->name() ?: basename((string) $file->path()));

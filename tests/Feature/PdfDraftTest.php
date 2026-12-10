@@ -10,16 +10,22 @@ use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\CreateEntry;
 use Cascadia\StatamicConverse\Tools\InspectPdf;
+use Cascadia\StatamicConverse\Tools\ListChatFiles;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\LazyCollection;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\PendingStep;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Attachment;
+use Laravel\Converse\BotEvents\Message;
+use Laravel\Converse\Contracts\ConversationStore;
 use Laravel\Converse\Enums\AttachmentType;
+use Laravel\Converse\Thread;
+use Laravel\Converse\User;
 use Statamic\Facades\Entry;
 
 /**
@@ -156,5 +162,24 @@ class PdfDraftTest extends TestCase
 
         $this->assertArrayNotHasKey('error', $result);
         $this->assertCount(2, Entry::find('listings-harbour-view')->get('photos'));
+    }
+
+    public function test_a_file_that_couldnt_be_downloaded_is_reported_plainly(): void
+    {
+        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect()));
+        $thread = new Thread('cp', 'Statamic\\Auth\\File\\User:lister', 'test-thread', directMessage: true);
+        $message = new Message($thread, 'make a draft', new User('U1'), new \DateTimeImmutable);
+        $message->unavailableAttachments()->push((new Attachment(AttachmentType::Document, 'application/pdf', 'lighthouse-point-brochure.pdf', 6759, 'F0CQS05ERAT'))->withUnavailable('The attachment host answered with status [302] instead of file bytes.'));
+        $this->mock(ConversationStore::class, function ($mock) use ($message) {
+            $mock->shouldReceive('messages')->andReturn(LazyCollection::make([$message]));
+            $mock->shouldReceive('agentConversation')->andReturn(null);
+        });
+
+        $files = $this->tool(ListChatFiles::class, []);
+        $inspect = $this->tool(InspectPdf::class, ['attachment_id' => 'F0CQS05ERAT']);
+
+        $this->assertSame('lighthouse-point-brochure.pdf', $files['not_downloaded'][0]['name']);
+        $this->assertStringContainsString("I couldn't download lighthouse-point-brochure.pdf from the chat", $inspect['error']);
+        $this->assertStringContainsString("it isn't that the file is damaged", $inspect['error']);
     }
 }
