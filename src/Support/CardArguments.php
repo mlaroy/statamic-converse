@@ -11,8 +11,9 @@ use Statamic\Facades\Entry;
 use Throwable;
 
 /**
- * What a chat app's approval card shows under the reason
- * (statamic-converse.card_arguments):
+ * What people see of a tool's arguments under an approval's reason, on
+ * chat app cards (Slack, Teams, Telegram) and in the control panel's
+ * Details (statamic-converse.card_arguments):
  *
  * - "none" (default): nothing for the add-on's own write tools, whose
  *   reason already says exactly what will change, entry by entry;
@@ -43,17 +44,43 @@ class CardArguments
      */
     public static function describesItself(string $name): bool
     {
+        return in_array($name, static::ownTools(), true);
+    }
+
+    /**
+     * The names of the add-on's write tools (and tool packs' WriteTools).
+     *
+     * @return list<string>
+     */
+    public static function ownTools(): array
+    {
         try {
-            foreach (Container::getInstance()->make(ToolRegistry::class)->classes() as $class) {
-                if (is_subclass_of($class, WriteTool::class) && Container::getInstance()->make($class)->name() === $name) {
-                    return true;
-                }
-            }
+            return collect(Container::getInstance()->make(ToolRegistry::class)->classes())
+                ->filter(fn ($class) => is_subclass_of($class, WriteTool::class))
+                ->map(fn ($class) => (string) Container::getInstance()->make($class)->name())
+                ->values()
+                ->all();
         } catch (Throwable) {
-            // Fall back to showing the arguments.
+            return [];
+        }
+    }
+
+    /**
+     * What a person sees for these arguments anywhere (cards, the control
+     * panel's Details): null to show nothing, else the arguments to show.
+     *
+     * @param  array<string, mixed>  $arguments
+     * @return array<string, mixed>|null
+     */
+    public static function shown(string $tool, array $arguments): ?array
+    {
+        $mode = (string) config('statamic-converse.card_arguments', 'none');
+
+        if ($mode === 'raw' || ! static::describesItself($tool)) {
+            return $arguments;
         }
 
-        return false;
+        return $mode === 'readable' ? static::readable($arguments) : null;
     }
 
     /**

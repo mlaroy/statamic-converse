@@ -17,10 +17,12 @@ const props = defineProps<{
     newChatUrl: string;
     accountsUrl: string;
     diagnoseUrl: string;
+    cardArguments?: { mode: 'none' | 'readable' | 'raw'; tools: string[]; url: string };
     resolvedApprovals?: Record<string, { reason: string; at: string | null }>;
 }>();
 
 provide('converseDiagnoseUrl', props.diagnoseUrl);
+provide('converseCardArguments', props.cardArguments ?? { mode: 'raw', tools: [], url: '' });
 
 // Answered approvals: from the server (so they survive a reload) and from
 // cards shown in this visit.

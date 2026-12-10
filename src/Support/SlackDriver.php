@@ -2,15 +2,13 @@
 
 namespace Cascadia\StatamicConverse\Support;
 
+use Cascadia\StatamicConverse\Support\Drivers\ShowsCardArguments;
 use GuzzleHttp\Psr7\UriResolver;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Action;
-use Laravel\Converse\Cards\Fields;
-use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Slack\SlackDriver as ConverseSlackDriver;
 use Laravel\Converse\Exceptions\AttachmentException;
 
@@ -36,6 +34,8 @@ use Laravel\Converse\Exceptions\AttachmentException;
  */
 class SlackDriver extends ConverseSlackDriver
 {
+    use ShowsCardArguments;
+
     /** Hosts a Slack file download may be redirected to. */
     public const REDIRECT_HOSTS = ['files.slack.com', 'slack-files.com', '*.slack-files.com', '*.slack-edge.com'];
 
@@ -93,14 +93,6 @@ class SlackDriver extends ConverseSlackDriver
     protected function headersFor(string $url): array
     {
         return $this->downloader()->trusted($url, static::FILE_HOSTS) ? ['Authorization' => 'Bearer '.$this->token('bot_token')] : [];
-    }
-
-    /**
-     * @return array<int, Fields|Text>
-     */
-    protected function approvalToolDetails(ApprovalTool $tool): array
-    {
-        return parent::approvalToolDetails(CardArguments::for($tool));
     }
 
     /**

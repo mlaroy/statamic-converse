@@ -8,6 +8,8 @@ use Cascadia\StatamicConverse\Http\Controllers\LinkAccountController;
 use Cascadia\StatamicConverse\Http\Middleware\AuthenticateForLinking;
 use Cascadia\StatamicConverse\Search\IncludeDrafts;
 use Cascadia\StatamicConverse\Support\ActingUser;
+use Cascadia\StatamicConverse\Support\Drivers\TeamsDriver;
+use Cascadia\StatamicConverse\Support\Drivers\TelegramDriver;
 use Cascadia\StatamicConverse\Support\FreshStatamic;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Cascadia\StatamicConverse\Support\SlackDriver;
@@ -53,9 +55,14 @@ class ServiceProvider extends AddonServiceProvider
         $this->app->bind(ActingUser::class);
 
         // Converse 1.1's Slack driver doesn't mark button clicks from a DM as
-        // a DM; this one does (see Support\SlackDriver).
+        // a DM and doesn't follow Slack's file redirects; this one does (see
+        // Support\SlackDriver). All three chat apps' approval cards show tool
+        // arguments as statamic-converse.card_arguments says.
         $this->callAfterResolving(ConverseManager::class, function (ConverseManager $converse): void {
             $converse->extend('slack', fn ($app, array $config) => new SlackDriver($config));
+            // Approval cards show tool arguments as card_arguments says.
+            $converse->extend('teams', fn ($app, array $config) => new TeamsDriver($config));
+            $converse->extend('telegram', fn ($app, array $config) => new TelegramDriver($config));
         });
 
         // Converse's link page links the signed-in user as an Eloquent model;
