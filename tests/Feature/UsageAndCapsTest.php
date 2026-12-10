@@ -10,6 +10,7 @@ use Cascadia\StatamicConverse\Usage\EnforceSpendingCaps;
 use Cascadia\StatamicConverse\Usage\Prices;
 use Cascadia\StatamicConverse\Usage\UsageRecord;
 use Illuminate\Support\Carbon;
+use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Facades\Converse;
 use Statamic\Facades\Entry;
@@ -103,6 +104,62 @@ class UsageAndCapsTest extends TestCase
         $this->terminal('yes', 'editor', $thread);
 
         $this->assertTrue(Entry::find('pages-about')->published());
+    }
+
+    public function test_a_yes_or_ok_with_no_card_waiting_is_still_capped(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 1000]);
+        $this->editor();
+        $this->used('editor', 1000);
+        TestAgent::fake(['Should not be said.']);
+
+        foreach (['ok', 'yes', 'Approve.'] as $reply) {
+            $this->artisan('converse:chat', ['bot' => 'test-bot', 'prompt' => $reply, '--thread' => 'no-card', '--user' => 'editor'])
+                ->expectsOutputToContain("You've reached this month's assistant limit")
+                ->run();
+        }
+
+        TestAgent::assertNeverPrompted();
+    }
+
+    public function test_answering_a_card_in_the_control_panel_still_works_after_the_cap_is_reached(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $editor = $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $chat = $this->actingAs($editor)->get(cp_route('converse.assistant'))->viewData('page')['props']['chat'];
+        $thread = $chat['threadId'] ?? $chat['thread']['id'] ?? null;
+        $post = function (array $body) use ($editor, $thread) {
+            Inertia::flushShared();
+
+            return $this->actingAs($editor)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/test-bot/cp', ['threadId' => $thread, ...$body]);
+        };
+
+        $post(['messages' => [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Publish about']]]]])->assertSuccessful();
+
+        // The cap is reached by the time the person answers the card.
+        config(['statamic-converse.caps.user_tokens' => 10]);
+        $this->used('editor', 50);
+
+        $post(['resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => true]]]])->assertSuccessful();
+
+        $this->assertTrue(Entry::find('pages-about')->published());
+    }
+
+    public function test_a_stray_decisions_field_in_the_control_panel_doesnt_skip_the_cap(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 10]);
+        $editor = $this->editor();
+        $this->used('editor', 50);
+        TestAgent::fake(['Should not be said.']);
+
+        $this->actingAs($editor)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/test-bot/cp', [
+            'messages' => [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Hi']]]],
+            'decisions' => ['call-1' => true],
+        ]);
+
+        TestAgent::assertNeverPrompted();
     }
 
     public function test_a_heads_up_at_80_percent_comes_once(): void
