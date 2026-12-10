@@ -6,9 +6,9 @@ import {
     type PendingApproval,
 } from '@laravel/converse-vue';
 import { Button, Description, Heading } from '@statamic/cms/ui';
-import { ref, useId } from 'vue';
+import { computed, inject, ref, useId } from 'vue';
 
-defineProps<{
+const props = defineProps<{
     approval: PendingApproval;
     decision?: ApprovalDecision;
     disabled: boolean;
@@ -18,6 +18,26 @@ defineEmits<{ approve: []; reject: [] }>();
 
 const detailsOpen = ref(false);
 const detailsId = useId();
+
+// statamic-converse.card_arguments: for the add-on's own tools the reason
+// already says what changes, so "none" hides Details and "readable" shows a
+// short version (entries by title) fetched from the server. Other tools,
+// and "raw", show the arguments as sent.
+const settings = inject<{ mode: string; tools: string[]; url: string }>('converseCardArguments', { mode: 'raw', tools: [], url: '' });
+const own = computed(() => settings.mode !== 'raw' && settings.tools.includes(props.approval.tool));
+const readable = ref<Record<string, unknown> | null>(null);
+const shown = computed<Record<string, unknown>>(() => (own.value ? (readable.value ?? {}) : props.approval.arguments));
+const hasDetails = computed(() => (own.value ? settings.mode === 'readable' : Object.keys(props.approval.arguments).length > 0));
+
+async function toggle() {
+    detailsOpen.value = !detailsOpen.value;
+
+    if (detailsOpen.value && own.value && readable.value === null && settings.url) {
+        const query = new URLSearchParams({ tool: props.approval.tool, arguments: JSON.stringify(props.approval.arguments) });
+        const response = await fetch(`${settings.url}?${query}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+        readable.value = response.ok ? ((await response.json()).arguments ?? {}) : {};
+    }
+}
 
 function display(value: unknown): string {
     return typeof value === 'string' ? value : JSON.stringify(value);
@@ -32,7 +52,7 @@ function display(value: unknown): string {
             <Description v-if="approval.reason" class="whitespace-pre-line">{{ approval.reason }}</Description>
         </div>
 
-        <div v-if="Object.keys(approval.arguments).length" class="space-y-2 text-xs">
+        <div v-if="hasDetails" class="space-y-2 text-xs">
             <Button
                 class="-ms-2"
                 size="xs"
@@ -40,7 +60,7 @@ function display(value: unknown): string {
                 :icon="detailsOpen ? 'chevron-down' : 'chevron-right'"
                 :aria-expanded="detailsOpen ? 'true' : 'false'"
                 :aria-controls="detailsId"
-                @click="detailsOpen = !detailsOpen"
+                @click="toggle"
             >
                 Details
             </Button>
@@ -49,7 +69,7 @@ function display(value: unknown): string {
                 :id="detailsId"
                 class="ms-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-s border-gray-200 ps-3 font-mono text-gray-500 dark:border-white/10 dark:text-gray-400"
             >
-                <template v-for="(value, name) in approval.arguments" :key="name">
+                <template v-for="(value, name) in shown" :key="name">
                     <dt>{{ name }}</dt>
                     <dd class="break-all text-gray-900 dark:text-gray-100">{{ display(value) }}</dd>
                 </template>

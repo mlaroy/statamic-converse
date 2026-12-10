@@ -2,8 +2,11 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Support\Drivers\TeamsDriver;
+use Cascadia\StatamicConverse\Support\Drivers\TelegramDriver;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\ConverseManager;
@@ -51,5 +54,36 @@ class SlackCardsTest extends TestCase
 
         config(['statamic-converse.card_arguments' => 'none']);
         $this->assertStringContainsString('some-site-arg', $this->card('a_sites_own_tool', ['target' => 'some-site-arg'], 'Do a thing'));
+    }
+
+    public function test_teams_and_telegram_use_the_same_card_arguments(): void
+    {
+        config([
+            'converse.connections.teams' => ['driver' => 'teams', 'app_id' => 'a', 'app_password' => 'b'],
+            'converse.connections.telegram' => ['driver' => 'telegram', 'bot_token' => '123:abc'],
+        ]);
+
+        $this->assertInstanceOf(TeamsDriver::class, app(ConverseManager::class)->instance('teams'));
+        $this->assertInstanceOf(TelegramDriver::class, app(ConverseManager::class)->instance('telegram'));
+    }
+
+    public function test_the_control_panel_details_follow_the_same_setting(): void
+    {
+        $this->entry('pages', 'about');
+        $user = $this->staff('editor', ['access cp', 'use converse assistant']);
+        $url = fn ($tool) => cp_route('converse.card-arguments', ['tool' => $tool, 'arguments' => json_encode(['entries' => ['pages-about']])]);
+
+        $this->actingAs($user)->get(cp_route('converse.assistant'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('cardArguments.mode', 'none')
+                ->where('cardArguments.tools', fn ($tools) => collect($tools)->contains('publish_entries')));
+
+        $this->assertSame([], $this->actingAs($user)->getJson($url('publish_entries'))->json('arguments'));
+
+        config(['statamic-converse.card_arguments' => 'readable']);
+        $this->assertSame(['entries' => 'About (about)'], $this->actingAs($user)->getJson($url('publish_entries'))->json('arguments'));
+        $this->assertSame(['entries' => ['pages-about']], $this->actingAs($user)->getJson($url('a_sites_own_tool'))->json('arguments'));
+
+        $this->actingAs($this->staff('nobody', ['access cp']))->getJson($url('publish_entries'))->assertForbidden();
     }
 }

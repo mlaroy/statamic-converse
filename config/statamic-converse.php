@@ -276,11 +276,11 @@ return [
     | Arguments on chat app approval cards
     |--------------------------------------------------------------------------
     |
-    | What Slack approval cards show under the reason for the add-on's own
-    | write tools: "none" (the reason already says exactly what changes),
-    | "readable" (a short version, entries by title), or "raw" (the tool's
-    | arguments as sent, with entry ids). The control panel's Details toggle
-    | always shows the raw arguments.
+    | What approval cards show under the reason for the add-on's own write
+    | tools, in Slack, Teams, Telegram and the control panel's Details:
+    | "none" (the reason already says exactly what changes), "readable" (a
+    | short version, entries by title), or "raw" (the tool's arguments as
+    | sent, with entry ids). A site's own tools always show their arguments.
     |
     */
 

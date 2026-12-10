@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Http\Controllers;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeLog;
 use Cascadia\StatamicConverse\Permissions;
+use Cascadia\StatamicConverse\Support\CardArguments;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
 use Cascadia\StatamicConverse\Support\ResolvedApprovals;
 use Cascadia\StatamicConverse\Usage\Caps;
@@ -51,6 +52,11 @@ class AssistantController
             'usageUrl' => Caps::enabled() && Permissions::canViewUsage($statamicUser = User::current()) ? cp_route('converse.usage') : null,
             'usageLine' => $this->usageLine(User::current()),
             'diagnoseUrl' => cp_route('converse.diagnose'),
+            'cardArguments' => [
+                'mode' => (string) config('statamic-converse.card_arguments', 'none'),
+                'tools' => CardArguments::ownTools(),
+                'url' => cp_route('converse.card-arguments'),
+            ],
             'resolvedApprovals' => $chat ? ResolvedApprovals::for($chat instanceof ChatProps ? $chat->threadId() : data_get($chat, 'threadId'), (string) config('statamic-converse.connection'), (string) $bot, $request->user(config('statamic.users.guards.cp'))) : [],
         ]);
     }
