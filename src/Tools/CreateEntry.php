@@ -238,6 +238,8 @@ class CreateEntry extends WriteTool
             }
         }
 
+        $values = $this->withDefaultDate($blueprint, $collection, $values);
+
         [$processed, $errors] = $this->validateFields(
             $blueprint,
             $values,

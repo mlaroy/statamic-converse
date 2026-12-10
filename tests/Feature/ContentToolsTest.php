@@ -167,6 +167,18 @@ class ContentToolsTest extends TestCase
         $this->assertStringContainsString('already an entry with the slug "harbour-view"', $this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Harbour View', 'fields' => $this->fields(['price' => '1'])])['error']);
     }
 
+    public function test_create_entry_dates_entries_in_a_dated_collection(): void
+    {
+        Collection::find('listings')->dated(true)->save();
+
+        $today = Entry::find($this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Today', 'fields' => $this->fields(['price' => '1'])])['created']['id']);
+        $given = Entry::find($this->tool(CreateEntry::class, ['collection' => 'listings', 'title' => 'Given', 'fields' => $this->fields(['price' => '1', 'date' => '2026-12-20'])])['created']['id']);
+
+        $this->assertSame(now()->toDateString(), $today->date()->toDateString());
+        $this->assertSame('2026-12-20', $given->date()->toDateString());
+        $this->assertFalse($given->published());
+    }
+
     public function test_create_entry_appends_to_a_structured_collection(): void
     {
         $this->entry('pages', 'home');

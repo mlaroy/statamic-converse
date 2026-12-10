@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pro: fixed `create_entry` and CSV imports refusing new entries in a dated collection ("Not a valid date") unless a date was given. A new entry without one gets today's date, as in the control panel.
 - Pro: in the change log, people who can see everyone's changes now see the values of global set changes when they can edit that set. Before, only super users and people who can configure globals could.
 - Pro: in the change log, a change that didn't go through no longer shows its error to people who see everyone's changes but can't view the content it's about (the error can name entries). They see that it didn't go through instead.
 - Pro: a CSV column named `_row` no longer overwrites the row numbers the import reports; it's read as `_row 2`.

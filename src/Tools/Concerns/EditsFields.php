@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Statamic\Contracts\Assets\Asset as AssetContract;
 use Statamic\Contracts\Auth\User as StatamicUser;
+use Statamic\Contracts\Entries\Collection as CollectionContract;
 use Statamic\Facades\Asset;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Term;
@@ -569,6 +570,23 @@ trait EditsFields
         }
 
         return [$fields->process()->values()->all(), []];
+    }
+
+    /**
+     * A new entry's values with today's date when its collection is dated
+     * and none was given, as the control panel fills it in. Without it the
+     * date field fails validation.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    protected function withDefaultDate(Blueprint $blueprint, CollectionContract $collection, array $values): array
+    {
+        if (! $collection->dated() || filled($values['date'] ?? null) || ! ($field = $blueprint->field('date'))) {
+            return $values;
+        }
+
+        return [...$values, 'date' => now()->format($field->get('time_enabled') ? 'Y-m-d H:i' : 'Y-m-d')];
     }
 
     /**

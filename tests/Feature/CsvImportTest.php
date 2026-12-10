@@ -11,6 +11,8 @@ use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Cascadia\StatamicConverse\Tools\InspectCsv;
 use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
 use Laravel\Ai\Tools\Request;
+use Statamic\Facades\Blink;
+use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 use Statamic\Fields\Field;
 
@@ -354,5 +356,16 @@ CSV;
         ], $result['skipped']);
         $this->assertSame(0, Entry::query()->where('collection', 'listings')->whereIn('mls', ['A801', 'A802'])->count());
         $this->assertSame(300000, Entry::find('listings-city-loft')->get('price'));
+    }
+
+    public function test_new_rows_in_a_dated_collection_get_a_date(): void
+    {
+        Collection::find('listings')->dated(true)->save();
+        Blink::flush();
+
+        $result = $this->importColumns("mls,title,price\nA800,Today,1\n", 'mls');
+
+        $this->assertCount(1, $result['created'], json_encode($result));
+        $this->assertSame(now()->toDateString(), Entry::query()->where('collection', 'listings')->where('mls', 'A800')->first()->date()->toDateString());
     }
 }

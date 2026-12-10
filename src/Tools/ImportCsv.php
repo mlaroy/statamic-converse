@@ -551,6 +551,8 @@ class ImportCsv extends WriteTool
             $values['slug'] = $slug;
         }
 
+        $values = $this->withDefaultDate($blueprint, $collection, $values);
+
         [$processed, $errors] = $this->validateFields($blueprint, $values, $blueprint->fields()->all()->keys()->all(), Entry::createRules($collection, Site::get($site)), ['collection' => $collection->handle(), 'site' => $site]);
 
         if ($errors !== []) {
