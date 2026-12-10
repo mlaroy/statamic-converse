@@ -87,6 +87,37 @@ class InstallTest extends TestCase
         $this->assertSame('sk-existing', $env->get('OPENAI_API_KEY'));
     }
 
+    public function test_the_example_bot_is_published_and_chosen(): void
+    {
+        try {
+            $this->artisan('statamic-converse:install')
+                ->expectsQuestion('Which AI provider should the assistant use?', 'openai')
+                ->expectsConfirmation('OPENAI_API_KEY isn\'t set. Add the key to .env now?', 'no')
+                ->expectsConfirmation('Add the example bot (an "assistant" agent with the add-on\'s tools)?', 'yes')
+                ->doesntExpectOutputToContain('Which Converse bot')
+                ->expectsConfirmation('Use the default menu item (Tools → Assistant, with the AI chat icon)?', 'yes')
+                ->expectsQuestion('How should the assistant search entries?', '__none')
+                ->expectsConfirmation('Run the migrations now (conversation and approval tables)?', 'no')
+                ->assertSuccessful();
+
+            $this->assertSame('assistant', $this->env()->get('STATAMIC_CONVERSE_BOT'));
+            $this->assertStringContainsString("'assistant'", File::get(base_path('routes/bot.php')));
+            $this->assertStringContainsString('class SiteAssistant', File::get(app_path('Ai/Agents/SiteAssistant.php')));
+
+            // Once it's there, a second run doesn't offer it again.
+            $this->artisan('statamic-converse:install')
+                ->expectsQuestion('Which AI provider should the assistant use?', 'openai')
+                ->expectsConfirmation('OPENAI_API_KEY isn\'t set. Add the key to .env now?', 'no')
+                ->expectsQuestion('Which Converse bot should the control panel chat talk to?', 'assistant')
+                ->expectsConfirmation('Use the default menu item (Tools → Assistant, with the AI chat icon)?', 'yes')
+                ->expectsQuestion('How should the assistant search entries?', '__none')
+                ->expectsConfirmation('Run the migrations now (conversation and approval tables)?', 'no')
+                ->assertSuccessful();
+        } finally {
+            File::delete([base_path('routes/bot.php'), app_path('Ai/Agents/SiteAssistant.php')]);
+        }
+    }
+
     public function test_the_add_on_defines_its_index_from_config(): void
     {
         config(['statamic-converse.search_index_collections' => 'pages, blog', 'statamic-converse.search_index_drafts' => false]);
