@@ -5,16 +5,17 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\CreateEntry;
 use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Site;
 
 /**
- * Pro: on a multisite, a CSV import works on one site: it only matches
- * that site's entries and creates new ones there.
+ * Pro: on a multisite, writes happen on one site: a CSV import only
+ * matches that site's entries, and new entries are made there.
  */
-class CsvImportSitesTest extends TestCase
+class MultisiteWritesTest extends TestCase
 {
     use CallsTools;
     use HasListings;
@@ -73,5 +74,24 @@ class CsvImportSitesTest extends TestCase
         $result = $this->tool(ImportCsv::class, ['attachment_id' => 'csv-1', 'collection' => 'listings', 'site' => 'fr', 'match_by' => 'mls', 'mapping' => [['column' => 'mls', 'field' => 'mls'], ['column' => 'price', 'field' => 'price']]], $this->lister('importer', ['access fr site', 'access default site']));
 
         $this->assertStringContainsString("Listings isn't used on the site [fr]", $result['error']);
+    }
+
+    public function test_create_entry_makes_the_draft_on_the_site_asked_for(): void
+    {
+        $this->listing('harbour-view');
+        $both = $this->lister('both', ['access fr site', 'access default site']);
+        $englishOnly = $this->lister('english', ['access default site']);
+        $arguments = ['collection' => 'listings', 'site' => 'fr', 'title' => 'Harbour View', 'fields' => [['handle' => 'price', 'value' => '1']]];
+
+        // The same slug is free on another site.
+        $this->assertStringStartsWith('Create a draft entry "Harbour View" in Listings (fr)', $this->reason(CreateEntry::class, $arguments, $both));
+        $created = Entry::find($this->tool(CreateEntry::class, $arguments, $both)['created']['id']);
+        $refused = $this->tool(CreateEntry::class, [...$arguments, 'title' => 'Garden Suite'], $englishOnly);
+
+        $this->assertSame('fr', $created->locale());
+        $this->assertSame('harbour-view', $created->slug());
+        $this->assertFalse($created->published());
+        $this->assertStringContainsString("doesn't have permission to create Listings entries on fr", $refused['error']);
+        $this->assertSame(2, Entry::query()->where('collection', 'listings')->count());
     }
 }
