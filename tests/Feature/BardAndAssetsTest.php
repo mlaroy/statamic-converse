@@ -402,6 +402,74 @@ class BardAndAssetsTest extends TestCase
         $this->assertStringContainsString('Ask the person which folder', $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'], $uploader)['error']);
     }
 
+    /**
+     * An upload that should be refused: no card, the model hears why, and
+     * nothing is saved or changed.
+     */
+    private function assertUploadRefused(array $arguments, string $refusal, $user = null): void
+    {
+        $user ??= $this->lister('uploader', ['upload assets assets']);
+        $before = Entry::find('listings-harbour-view')->data()->all();
+
+        $this->assertNull($this->as($user, fn () => (new UploadAttachment)->shouldRequestApproval(new Request($arguments, 'call-upload'))));
+        $this->assertStringContainsString($refusal, $this->tool(UploadAttachment::class, $arguments, $user)['error']);
+        $this->assertSame($before, Entry::find('listings-harbour-view')->data()->all());
+        $this->assertFalse(Storage::disk('assets')->exists('listings/porch.png'));
+        $this->assertFalse(Storage::disk('assets')->exists('elsewhere/porch.png'));
+    }
+
+    public function test_an_upload_onto_an_entry_the_person_cant_edit_is_refused(): void
+    {
+        $this->attach('porch.png');
+        $this->listing('harbour-view');
+        $viewer = $this->staff('viewer', ['access cp', 'use converse assistant', 'view listings entries', 'view assets assets', 'upload assets assets']);
+
+        $this->assertUploadRefused(['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], "doesn't have permission to edit", $viewer);
+    }
+
+    public function test_a_restricted_field_only_takes_files_from_its_folder(): void
+    {
+        $this->attach('porch.png');
+        $this->listing('harbour-view');
+
+        $this->assertUploadRefused(['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos', 'container' => 'assets', 'folder' => 'elsewhere'], '"Photos" only takes files from the listings folder');
+    }
+
+    public function test_a_full_field_is_refused(): void
+    {
+        $this->attach('porch.png');
+        $this->listing('harbour-view', ['photos' => ['listings/one.jpg', 'listings/two.jpg', 'listings/three.jpg']]);
+
+        $this->assertUploadRefused(['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'], '"Photos" already holds 3 files, so remove one first');
+    }
+
+    public function test_a_single_file_field_gets_the_new_file_in_place_of_the_old(): void
+    {
+        $this->attach('porch.png');
+        $this->listing('harbour-view', ['hero' => 'listings/one.jpg']);
+        $uploader = $this->lister('uploader', ['upload assets assets']);
+        $arguments = ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero', 'container' => 'assets', 'folder' => 'listings'];
+
+        $this->assertStringContainsString('one.jpg', $this->reason(UploadAttachment::class, $arguments, $uploader));
+        $this->tool(UploadAttachment::class, $arguments, $uploader);
+
+        $this->assertSame('listings/porch.png', Entry::find('listings-harbour-view')->get('hero'));
+        // The old file stays in the library; only the field changes.
+        $this->assertTrue(Storage::disk('assets')->exists('listings/one.jpg'));
+    }
+
+    public function test_a_filename_keeps_the_attachments_own_extension_so_it_cant_replace_another_type(): void
+    {
+        $this->attach('porch.png');
+        $replacer = $this->lister('replacer', ['upload assets assets', 'edit assets assets']);
+        $before = Storage::disk('assets')->get('listings/one.jpg');
+
+        $result = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'listings', 'filename' => 'one.jpg', 'on_conflict' => 'replace'], $replacer);
+
+        $this->assertSame('assets::listings/one.png', $result['uploaded']['id']);
+        $this->assertSame($before, Storage::disk('assets')->get('listings/one.jpg'));
+    }
+
     public function test_list_asset_folders_shows_the_top_level_and_every_folder(): void
     {
         $result = json_decode($this->as($this->lister(), fn () => (new ListAssetFolders)->handle(new Request([]))), true);
