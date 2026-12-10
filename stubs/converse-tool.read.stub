@@ -1,0 +1,57 @@
+<?php
+
+namespace {{ namespace }};
+
+use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Tools\Concerns\ActsAsStatamicUser;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Facades\Gate;
+use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Tools\Request;
+use Statamic\Facades\Entry;
+use Stringable;
+
+/**
+ * A read-only tool: no approval, and it only sees what the person asking
+ * could view in the control panel.
+ *
+ * As generated, it lists the newest entries in collections the person can
+ * view. Change the query, or what each entry returns, for your own needs.
+ */
+class {{ class }} implements Tool
+{
+    use ActsAsStatamicUser;
+
+    public function description(): Stringable|string
+    {
+        return 'List the newest entries the person can view.';
+    }
+
+    public function handle(Request $request): Stringable|string
+    {
+        try {
+            $user = $this->actingUser();
+        } catch (CannotActException $e) {
+            return $this->error($e->getMessage());
+        }
+
+        $collections = $this->viewableCollections($user)->map->handle()->all();
+
+        $entries = Entry::query()
+            ->whereIn('collection', $collections)
+            ->get()
+            // Collections are checked above; this also checks each entry.
+            ->filter(fn ($entry) => Gate::forUser($user)->allows('view', $entry))
+            ->sortByDesc(fn ($entry) => $entry->lastModified()?->timestamp ?? 0)
+            ->take(10)
+            ->map(fn ($entry) => $this->summarize($entry))
+            ->values();
+
+        return json_encode(['entries' => $entries->all()], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [];
+    }
+}

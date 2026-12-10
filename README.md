@@ -123,7 +123,7 @@ Things that aren't obvious until they bite:
 - **Direct messages only, by default.** In Slack or Teams channels, several people's messages can merge into one request, so the tools only work in DMs with the bot. Set `STATAMIC_CONVERSE_CHANNELS=true` to allow channels.
 - **Scheduled posts can't change content.** If your bot posts on a schedule, it can read but never offer write tools, because no one is asking.
 - **Collections with revisions:** publishing and unpublishing there are always refused, so those changes still go through review in the control panel. For your own write tools that edit fields, the `revisions` config option can save a working copy for review instead of refusing.
-- **What you approve is what runs.** When a card is shown, the add-on remembers exactly what it would do. If the content changes before someone clicks Approve (say another editor saves the entry), nothing runs and the assistant says "This changed since you approved it", so it can ask again. This uses your cache store, so it needs one that's shared between the web server and the queue worker (`file`, `database` or `redis`). A request that would be refused completely gets no card at all; the assistant hears why and tells the person.
+- **What you approve is what runs.** When a card is shown, the add-on remembers exactly what it would do. If the content changes before someone clicks Approve (say another editor saves the entry), nothing runs and the assistant says "This changed since you approved it", so it can ask again. This uses your cache store, so it needs one that's shared between the web server and the queue worker (`file`, `database` or `redis`). A request that would be refused completely gets no card at all; the assistant hears why and tells the person. The add-on's own tools always work this way. Your own tools do when they implement `plan()`, as the ones `make:converse-tool` generates do (see [Writing a safe tool](#writing-a-safe-tool)).
 - **The search index builds once, then keeps itself up to date** whenever entries are saved. If you change which fields it covers, rebuild it: `php please search:update <index>`.
 - **Chat apps need a public HTTPS address.** Slack and the others send messages to your site, so `*.test` sites can't receive them. Locally, share the site with `herd share`, Expose or ngrok. Free share addresses usually change each time they start, so the chat app's settings need updating when that happens.
 - **Two names for the same person.** In Slack, the bot acts as whoever linked that Slack account. A shared Slack login means a shared Statamic user, so link personal accounts only.
@@ -208,7 +208,7 @@ php artisan converse:chat assistant --user=<statamic user id>
 php please make:converse-tool UpdateEntryTitle
 ```
 
-This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicConverse\Tools\WriteTool`. A write tool:
+This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicConverse\Tools\WriteTool`. As generated, it's a small working example that changes one field (the title) on one entry, so you can try it straight away and then make it your own. Add it to your agent's `tools()` (see [Registering a bot](#registering-a-bot)). A write tool:
 
 - **always needs approval.** `shouldRequestApproval()` is final and ignores `withoutApproval()`. You write `approvalReason()`, which is shown on the approval card; say exactly what will change, e.g. `Price: $500,000 → $525,000`.
 - **runs as the person asking.** `actingUser()` returns their Statamic user, or throws `CannotActException` with a reason the bot can pass on.
@@ -217,7 +217,33 @@ This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicCo
 - **only runs when a person asked.** Write tools aren't offered on turns started by a schedule or `$thread->prompt()`, or in chat app channels (see `STATAMIC_CONVERSE_CHANNELS`). `WriteTool::shouldRegister()` decides; Converse and the registry both check it.
 - **respects revisions.** On collections with revisions, `refusal()` refuses by default. Set `'revisions' => 'working_copy'` in the config and `saveAs()` saves the change as a working copy for review instead. Publishing and unpublishing are always refused on those collections.
 
-If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (implement `Approvable` and `Tool` yourself). Read-only tools can use `ActsAsStatamicUser` for `actingUser()`, `viewableCollections()` and `findEntry()`, which only see entries the person can view. `findEntry()` returns null when a slug or title matches more than one entry; `missingEntry()` says why, so the bot can ask again by id.
+### What you approve is what runs
+
+The generated tool also implements `plan()`, and it's worth keeping. `plan($user, $request)` works out what the change would do (which entry, and the old and new values) or returns a string saying why it can't run. The add-on calls it when the card is shown and remembers the answer. Then `handle()` works the plan out again and starts with:
+
+```php
+if ($problem = $this->approvedPlanProblem($request, $plan)) {
+    return $this->error($problem);
+}
+```
+
+What the person gets from that:
+
+- **No surprises.** If the entry changed between the card and the click (another editor saved it, say), nothing runs and the assistant hears "This changed since you approved it", so it can ask again.
+- **No pointless cards.** When the plan is a refusal (no permission, entry not found, nothing to change), there's no card at all. The assistant hears the reason and passes it on.
+- **A clear card.** `approvalReason()` can describe the plan (`planForApproval($request)` returns it), so the card names the entry and shows old → new.
+
+Put entries, strings and numbers in the plan. The add-on compares plans by entry id and value, so other fields on the same entry can change meanwhile without stopping it. A tool without `plan()` still needs approval and still runs as the person, but it gets none of the above.
+
+If your tool can't extend `WriteTool`, use the `WritesAsStatamicUser` trait (implement `Approvable` and `Tool` yourself). You'll get approvals and permission checks, but not the plan checks above.
+
+### Read-only tools
+
+```bash
+php please make:converse-tool LatestEntries --read
+```
+
+This creates a tool that needs no approval, using the `ActsAsStatamicUser` trait. As generated, it lists the newest entries the person can view. The trait gives you `actingUser()`, `viewableCollections()` and `findEntry()`, which only see entries the person could view in the control panel. `findEntry()` returns null when a slug or title matches more than one entry; `missingEntry()` says why, so the bot can ask again by id.
 
 ## The basic tools
 
