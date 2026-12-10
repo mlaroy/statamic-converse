@@ -73,13 +73,13 @@ More in [configuration](https://github.com/mlaroy/statamic-converse/blob/main/do
 
 ## Status
 
-This is an early release (0.x). It works, it has a full test suite, and it's been used end to end in the control panel and in Slack, but expect changes as Laravel Converse itself matures (it's at 1.1). Until 1.0, minor versions may include breaking changes; the [changelog](https://github.com/mlaroy/statamic-converse/blob/main/CHANGELOG.md) will say so.
+This is an early release (0.x). It works, it has a full test suite, and it's been used end to end in the control panel, Slack and Telegram, but expect changes as Laravel Converse itself matures (it's at 1.1). Until 1.0, minor versions may include breaking changes; the [changelog](https://github.com/mlaroy/statamic-converse/blob/main/CHANGELOG.md) will say so.
 
 Current limits:
 
 - On the free edition, the basic tools cover finding, reading, publishing and unpublishing entries. Editing fields and Bard content is up to the tools you write, or Pro.
 - Pro's `update_entry_fields` refuses replicator, grid, entries and some other fieldtypes for now, and the assistant can't create asset folders yet.
-- Telegram and Teams use the same linked-account code as Slack, but only Slack has been tested live so far.
+- Teams uses the same linked-account code as Slack and Telegram, but hasn't been tested live yet.
 
 ## Documentation
 
