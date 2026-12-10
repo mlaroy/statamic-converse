@@ -8,7 +8,7 @@
 - README: how the add-on's small subclasses of Converse's Slack, Teams and Telegram drivers work, and how to extend them if your app has its own.
 - Fixed: some Slack files (PDFs, for example) failed to download with "status [302]", because Slack sends them on to a signed slack-files.com address. The add-on's Slack driver follows that redirect, at most twice, only to Slack's own file hosts, and sends the bot token only to Slack's API file host.
 - Approval cards no longer show the tool's raw arguments (entry ids) under the reason, which already lists every change: in Slack, Teams and Telegram, and in the control panel, where Details is hidden for the add-on's own tools. `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable` shows a short version with entries by title everywhere (the control panel's Details fetches it), `raw` shows them as before. A site's own tools always show their arguments.
-- Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on refused to act and the card stayed pending, and the reply after an approval could fail on Anthropic ("Invalid signature in thinking block") because the tool list had changed. The add-on now uses a Slack driver that marks those clicks correctly. The new `AnswerFailedApprovals` bot middleware tells the person if answering a card still fails, and says when the approved change itself went through.
+- The new `AnswerFailedApprovals` bot middleware tells the person if answering a chat app approval card fails, and says when the approved change itself went through.
 - Pro: usage and spending caps. Every model call's tokens (input, cached input, output) and estimated cost are recorded; a Usage page shows this month's per person and for the site; each person sees their share on the Assistant page. Monthly caps in tokens or estimated dollars, per person (with role and super user overrides) and per site, through the `EnforceSpendingCaps` bot middleware, with one heads-up at 80%. Answering a card that's already shown always works.
 - The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`).
 - Pro: drafts from PDFs. `inspect_pdf` reads a PDF attached in the chat on the server (text per page and its images); `create_entry` takes `from_file` and `not_in_file`, so the card names the file, the fields filled from it and the ones it didn't have. JPEG images in a PDF can be saved with `upload_attachment`. PDFs over 20 MB or 30 pages are refused (both configurable).
@@ -40,6 +40,10 @@
 - `get_entry` lists every field in the entry's blueprint, empty ones included, so the bot doesn't mistake an empty field for a missing one.
 - On a queue worker, each Converse job starts with a fresh Statamic cache, so blueprints edited while the worker runs reach the bot without a restart.
 - Write tools can describe what they plan to change with `plannedChanges()`, so a rejected change still records which entries it would have touched. The publish tools do.
+
+## 0.1.4 (unreleased)
+
+- Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on answered "I only work in direct messages" and the change never ran. The add-on now registers a small subclass of Converse's Slack driver that marks those clicks correctly. If your app also extends Converse's `slack` driver, extend `Cascadia\StatamicConverse\Support\SlackDriver` instead.
 
 ## 0.1.3 (2026-12-09)
 
