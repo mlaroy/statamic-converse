@@ -17,8 +17,10 @@ use Cascadia\StatamicConverse\Tools\RenameTerm;
 use Cascadia\StatamicConverse\Tools\TagEntries;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
+use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Tools\Request;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Statamic\Events\TermSaved;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
@@ -229,6 +231,57 @@ class ContentToolsTest extends TestCase
         $this->assertStringContainsString('nothing to change', $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '100000'])])['error']);
         $this->assertStringContainsString("doesn't have permission to edit", $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '1'])], $viewer)['error']);
         $this->assertSame(100000, Entry::find('listings-harbour-view')->get('price'));
+    }
+
+    /**
+     * Fields the control panel doesn't let anyone edit, and the entry's own
+     * reserved data, through both write tools.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function fieldsTheAssistantCantSet(): array
+    {
+        $cases = [];
+
+        foreach (['create_entry' => CreateEntry::class, 'update_entry_fields' => UpdateEntry::class] as $name => $tool) {
+            foreach (['author', 'updated_by', 'blueprint', 'parent', 'id'] as $handle) {
+                $cases["{$name}: {$handle}"] = [$tool, $handle, "\"{$handle}\" can't be changed by the assistant"];
+            }
+
+            foreach (['secret_note' => 'Secret note', 'score' => 'Score', 'reference' => 'Reference'] as $handle => $display) {
+                $cases["{$name}: {$handle}"] = [$tool, $handle, "\"{$display}\" can't be edited in the control panel"];
+            }
+        }
+
+        return $cases;
+    }
+
+    #[DataProvider('fieldsTheAssistantCantSet')]
+    public function test_hidden_computed_read_only_and_reserved_fields_are_refused(string $tool, string $handle, string $refusal): void
+    {
+        File::put($this->blueprints.'/collections/listings/listing.yaml', str_replace(
+            '{ handle: slug, field: { type: slug, display: Slug } }',
+            "{ handle: slug, field: { type: slug, display: Slug } }\n"
+            ."          - { handle: secret_note, field: { type: text, display: 'Secret note', visibility: hidden } }\n"
+            ."          - { handle: score, field: { type: text, display: Score, visibility: computed } }\n"
+            .'          - { handle: reference, field: { type: text, display: Reference, visibility: read_only } }',
+            File::get($this->blueprints.'/collections/listings/listing.yaml'),
+        ));
+        $this->listing('harbour-view', ['secret_note' => 'shh', 'score' => '9', 'reference' => 'R1']);
+        $before = Entry::find('listings-harbour-view')->data()->all();
+        $value = $handle === 'parent' ? 'listings-harbour-view' : 'changed';
+        $arguments = $tool === CreateEntry::class
+            ? ['collection' => 'listings', 'title' => 'Garden Suite', 'fields' => [['handle' => 'price', 'value' => '1'], ['handle' => $handle, 'value' => $value]]]
+            : ['entry' => 'harbour-view', 'fields' => $this->field($handle, $value)];
+        $request = new Request($arguments, 'call-refused');
+
+        $approval = $this->as($this->lister(), fn () => (new $tool)->shouldRequestApproval($request));
+        $result = $this->tool($tool, $arguments);
+
+        $this->assertNull($approval);
+        $this->assertStringContainsString($refusal, $result['error']);
+        $this->assertSame(1, Entry::query()->where('collection', 'listings')->count());
+        $this->assertSame($before, Entry::find('listings-harbour-view')->data()->all());
     }
 
     public function test_update_entry_respects_revisions(): void

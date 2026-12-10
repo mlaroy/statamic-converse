@@ -13,6 +13,7 @@ use Cascadia\StatamicConverse\Tools\ListGlobals;
 use Cascadia\StatamicConverse\Tools\UpdateGlobals;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia;
+use Laravel\Ai\Tools\Request;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Site;
 
@@ -116,6 +117,21 @@ YAML);
 
         $this->assertArrayNotHasKey('api_secret', $result['values']);
         $this->assertStringNotContainsString('shh', json_encode($result));
+    }
+
+    public function test_update_global_fields_refuses_hidden_fields(): void
+    {
+        $set = GlobalSet::make('site_settings')->title('Site settings');
+        $set->save();
+        $set->makeLocalization('default')->data(['phone' => '555-0100', 'api_secret' => 'shh'])->save();
+        $arguments = ['globals' => 'site_settings', 'fields' => $this->field('api_secret', 'leaked')];
+
+        $approval = $this->as($this->editor(), fn () => (new UpdateGlobals)->shouldRequestApproval(new Request($arguments, 'call-secret')));
+        $result = $this->tool(UpdateGlobals::class, $arguments, $this->editor());
+
+        $this->assertNull($approval);
+        $this->assertStringContainsString("can't be edited in the control panel", $result['error']);
+        $this->assertSame('shh', GlobalSet::find('site_settings')->in('default')->get('api_secret'));
     }
 
     public function test_update_global_fields_changes_simple_bard_and_asset_fields(): void
