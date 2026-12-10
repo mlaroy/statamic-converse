@@ -37,7 +37,8 @@ use Stringable;
  * Not offered on turns nobody asked for (schedules, prompts) or in shared
  * channels: Converse and the ToolRegistry both check shouldRegister().
  *
- * A tool that implements plan() (the add-on's own do) also gets:
+ * A tool that implements plan() (the add-on's own do, and so do tools
+ * from make:converse-tool) also gets:
  * - no card for a change that would be refused anyway: the refusal goes
  *   straight back to the model, and that tool call can never write;
  * - the card's plan remembered by tool call, so if what would happen has
