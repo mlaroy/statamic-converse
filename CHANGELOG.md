@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- README: rewritten as a short overview for the Statamic Marketplace. The setup and technical detail moved, unchanged, to `docs/` (installation, chat apps, configuration, custom tools).
 - Fixed: a Slack button click only counts as coming from a direct message when its channel id is a DM id (starting with "D"). The channel's name alone ("directmessage") is no longer trusted.
 - Fixed: with `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable`, approval cards and the control panel's Details only name entries (title and slug) the person can view. Others stay as their id, so the readable view can't be used to learn titles of entries someone can't open.
 - Fixed: a site's or a tool pack's own write tools show their arguments on approval cards again, as the README says. Only the add-on's own tools hide them.
