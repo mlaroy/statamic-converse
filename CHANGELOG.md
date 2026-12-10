@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- Fixed: after approving with a Slack button, the assistant's next reply failed on Anthropic ("Invalid signature in thinking block"), because the resumed run's tool list differed from the one that showed the card. The new `ResumeChatAppApprovals` agent middleware (in the example agent) keeps them the same. `AnswerFailedApprovals` now says when the approved change went through and only the rest of the request didn't.
-- Fixed: Approve and Reject buttons in Slack (and other chat apps) left the card pending, because the run resumed without knowing who asked. Cards now remember their asker, and the new `AnswerFailedApprovals` bot middleware tells the person if answering a card fails.
+- Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on refused to act and the card stayed pending, and the reply after an approval could fail on Anthropic ("Invalid signature in thinking block") because the tool list had changed. The add-on now uses a Slack driver that marks those clicks correctly. The new `AnswerFailedApprovals` bot middleware tells the person if answering a card still fails, and says when the approved change itself went through.
 - The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`), so Anthropic bills most of each reply's input at the cached rate.
 - What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval, nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
 - Approval cards cut one very long line short (with how many characters are left) instead of dropping it.
