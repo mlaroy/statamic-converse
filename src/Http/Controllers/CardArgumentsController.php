@@ -16,12 +16,16 @@ class CardArgumentsController
 {
     public function show(Request $request): JsonResponse
     {
-        abort_unless(Permissions::canUseAssistant(User::current()), 403);
+        $user = User::current();
+
+        abort_unless(Permissions::canUseAssistant($user), 403);
 
         $arguments = json_decode((string) $request->query('arguments', '{}'), true);
 
+        // The ids come from the query string, so entries are named only when
+        // the signed-in user can view them.
         return response()->json([
-            'arguments' => CardArguments::shown((string) $request->query('tool', ''), is_array($arguments) ? $arguments : []) ?? [],
+            'arguments' => CardArguments::shown((string) $request->query('tool', ''), is_array($arguments) ? $arguments : [], $user) ?? [],
         ]);
     }
 }

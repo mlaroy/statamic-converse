@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: with `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable`, approval cards and the control panel's Details only name entries (title and slug) the person can view. Others stay as their id, so the readable view can't be used to learn titles of entries someone can't open.
+- Fixed: a site's or a tool pack's own write tools show their arguments on approval cards again, as the README says. Only the add-on's own tools hide them.
 - Telegram approval cards list each change on its own line. Telegram runs a table cell's lines together, so a reason over several lines now goes below the table.
 - README: how the add-on's small subclasses of Converse's Slack, Teams and Telegram drivers work, and how to extend them if your app has its own.
 - Fixed: some Slack files (PDFs, for example) failed to download with "status [302]", because Slack sends them on to a signed slack-files.com address. The add-on's Slack driver follows that redirect, at most twice, only to Slack's own file hosts, and sends the bot token only to Slack's API file host.
