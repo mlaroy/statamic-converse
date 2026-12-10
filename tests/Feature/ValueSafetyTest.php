@@ -13,7 +13,9 @@ use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Statamic\Facades\Entry;
+use Statamic\Facades\Markdown;
 
 /**
  * H1 from the 2026-12-09 security review: HTML and links in text values.
@@ -62,6 +64,60 @@ class ValueSafetyTest extends TestCase
         $this->assertStringContainsString('[ok](https://example.com)', $notes);
         $this->assertStringContainsString('<https://example.com/a>', $notes);
         $this->assertStringContainsString('`<b>code</b>`', $notes);
+    }
+
+    /**
+     * Markdown that hides HTML or unsafe links from a naive code-span check,
+     * and ordinary Markdown that must come through as written. Each case:
+     * the input, then text the rendered page must still show.
+     *
+     * @return array<string, array{0: string, 1: list<string>}>
+     */
+    public static function markdownPayloads(): array
+    {
+        return [
+            'escaped backticks' => ['Hi \\`<img src=x onerror=alert(1)>\\` there', ['Hi', 'there']],
+            'mid-line tildes are not a fence' => ['Hi ~~~<img src=x onerror=alert(2)>~~~ there', ['Hi', 'there']],
+            'double backticks closed by a single one' => ['Hi ``<img src=x onerror=alert(3)>` there', ['Hi', 'there']],
+            'tag split by another tag' => ['Hi <<b>img src=x onerror=alert(4)> there', ['Hi', 'there']],
+            'html block' => ["<div onclick=\"alert(5)\">\n<script>alert(5)</script>\n</div>\n\nAfter", ['After']],
+            'code spans inside an html block' => ["<div>`<img src=x onerror=alert(6)>`</div>\n\nAfter", ['After']],
+            'link with nested brackets' => ['See [a [b]](javascript:alert(7)) now', ['See', 'a [b]', 'now']],
+            'plain img' => ['Before <img src=x onerror=alert(8)> after', ['Before', 'after']],
+            'real inline code' => ['Use `<b>bold</b>` here', ['<code>&lt;b&gt;bold&lt;/b&gt;</code>', 'here']],
+            'real fenced code' => ["Text\n\n```html\n<img src=x onerror=alert(9)>\n```\n\nMore <i>x</i>", ['&lt;img src=x onerror=alert(9)&gt;', 'More']],
+            'real tilde fence' => ["~~~\n<script>keep()</script>\n~~~", ['&lt;script&gt;keep()&lt;/script&gt;']],
+            'indented code' => ["Para\n\n    <b>kept</b>\n\nEnd", ['&lt;b&gt;kept&lt;/b&gt;', 'End']],
+            'code span in a list' => ['- item `<i>x</i>` <img src=x onerror=alert(10)>', ['<code>&lt;i&gt;x&lt;/i&gt;</code>', 'item']],
+            'safe links stay' => ['[ok](https://example.com) and <https://example.com/a>', ['href="https://example.com"', 'href="https://example.com/a"']],
+        ];
+    }
+
+    #[DataProvider('markdownPayloads')]
+    public function test_markdown_never_renders_raw_html_outside_code(string $markdown, array $kept): void
+    {
+        $clean = ValueSafety::markdown($markdown);
+        $html = Markdown::parse($clean);
+
+        // Code is shown as text; anything else must not be live HTML.
+        $outsideCode = preg_replace('#<pre><code[^>]*>.*?</code></pre>|<code>.*?</code>#s', '', $html);
+
+        foreach (['<img', 'onerror', '<script', 'onclick', 'href="javascript', '<div', '<i>'] as $unsafe) {
+            $this->assertStringNotContainsString($unsafe, $outsideCode, "{$unsafe} in: {$html}");
+        }
+
+        foreach ($kept as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+    }
+
+    public function test_markdown_saved_through_a_tool_has_no_hidden_html(): void
+    {
+        $this->listing('harbour-view');
+
+        $this->update([['handle' => 'notes', 'value' => 'Hi \\`<img src=x onerror=alert(1)>\\` and ~~~<img src=x onerror=alert(2)>~~~']]);
+
+        $this->assertStringNotContainsString('onerror', Markdown::parse((string) Entry::find('listings-harbour-view')->get('notes')));
     }
 
     public function test_sites_can_allow_raw_html_in_markdown(): void

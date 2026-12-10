@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pro, security: Markdown fields could still get raw HTML through the cleanup when it was dressed up as code (an escaped backtick, `~~~` in the middle of a line) or rebuilt from pieces. What counts as code is now decided by the same Markdown parser Statamic renders with, and the result is checked again before it's saved. Links with brackets in their text lose unsafe addresses too.
 - Fixed: with `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable`, approval cards and the control panel's Details only name entries (title and slug) the person can view. Others stay as their id, so the readable view can't be used to learn titles of entries someone can't open.
 - Fixed: a site's or a tool pack's own write tools show their arguments on approval cards again, as the README says. Only the add-on's own tools hide them.
 - Approval cards, CSV previews and the change log show big numbers with thousands separators (Price: 699,000). Numbers under 10,000, such as years, stay as they are.
