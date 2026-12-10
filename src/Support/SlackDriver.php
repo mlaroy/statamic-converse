@@ -2,15 +2,25 @@
 
 namespace Cascadia\StatamicConverse\Support;
 
+use GuzzleHttp\Psr7\UriResolver;
+use GuzzleHttp\Psr7\Utils;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Laravel\Converse\ApprovalTool;
+use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\Cards\Fields;
 use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Slack\SlackDriver as ConverseSlackDriver;
+use Laravel\Converse\Exceptions\AttachmentException;
 
 /**
- * Converse's Slack driver with two changes:
+ * Converse's Slack driver with three changes:
  *
+ * - files Slack serves through a redirect (it sends some, PDFs for
+ *   example, from files.slack.com on to a signed slack-files.com address)
+ *   are downloaded: at most two hops, only to Slack's own file hosts, and
+ *   the bot token only ever goes to Slack hosts that ask for it;
  * - approval cards show the arguments of the add-on's own write tools as
  *   statamic-converse.card_arguments says (none by default; the reason
  *   already says what changes), see CardArguments;
@@ -26,6 +36,65 @@ use Laravel\Converse\Drivers\Slack\SlackDriver as ConverseSlackDriver;
  */
 class SlackDriver extends ConverseSlackDriver
 {
+    /** Hosts a Slack file download may be redirected to. */
+    public const REDIRECT_HOSTS = ['files.slack.com', 'slack-files.com', '*.slack-files.com', '*.slack-edge.com'];
+
+    public const MAX_REDIRECTS = 2;
+
+    public function downloadAttachment(Attachment $attachment, int $maxBytes, int $timeout): string
+    {
+        try {
+            return parent::downloadAttachment($attachment, $maxBytes, $timeout);
+        } catch (AttachmentException $e) {
+            if (! preg_match('/status \[30[12378]\]/', $e->getMessage())) {
+                throw $e;
+            }
+        }
+
+        $downloader = $this->downloader();
+        $url = (string) $attachment->url();
+
+        for ($hop = 1; $hop <= self::MAX_REDIRECTS; $hop++) {
+            $location = (string) Http::withHeaders($this->headersFor($url))->withoutRedirecting()->timeout(max(1, $timeout))->get($url)->header('Location');
+            $next = $location === '' ? '' : (string) UriResolver::resolve(Utils::uriFor($url), Utils::uriFor($location));
+
+            if ($next === '' || ! $downloader->trusted($next, self::REDIRECT_HOSTS)) {
+                throw new AttachmentException('Slack sent the file on to a host that isn\'t one of its own, so it wasn\'t downloaded.');
+            }
+
+            try {
+                $response = $downloader->request($next, $this->headersFor($next), $maxBytes, $timeout);
+            } catch (AttachmentException $e) {
+                if (preg_match('/status \[30[12378]\]/', $e->getMessage())) {
+                    $url = $next;
+
+                    continue;
+                }
+
+                throw $e;
+            }
+
+            if (Str::contains(Str::lower((string) $response->header('Content-Type')), 'text/html')) {
+                throw new AttachmentException('Slack returned a sign-in page instead of file bytes. Add the [files:read] scope and reinstall the app.');
+            }
+
+            return $downloader->read($response, $maxBytes);
+        }
+
+        throw new AttachmentException('Slack redirected the file too many times, so it wasn\'t downloaded.');
+    }
+
+    /**
+     * The bot token only for Slack's own API file host; signed file
+     * addresses carry their own access.
+     *
+     * @return array<string, string>
+     */
+    protected function headersFor(string $url): array
+    {
+        return $this->downloader()->trusted($url, static::FILE_HOSTS) ? ['Authorization' => 'Bearer '.$this->token('bot_token')] : [];
+    }
+
     /**
      * @return array<int, Fields|Text>
      */
