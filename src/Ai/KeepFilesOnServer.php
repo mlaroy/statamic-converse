@@ -37,6 +37,9 @@ class KeepFilesOnServer
 
     public function handle(PendingStep $step, Closure $next): mixed
     {
+        // A run resumed by a chat app button has to match the one that showed the card.
+        $step = (new ResumeChatAppApprovals)->adjust($step);
+
         return $next($step->withMessages(array_map(fn ($message) => $this->withoutCsv($message), $step->messages)));
     }
 
