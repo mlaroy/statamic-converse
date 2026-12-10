@@ -188,6 +188,25 @@ class ChangeLogTest extends TestCase
         $this->assertContains('Disk full at /var/secret/path', $reported);
     }
 
+    public function test_a_change_refused_when_it_runs_after_approval_keeps_the_reason(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->staff('editor', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries', 'view articles entries']);
+        $this->modelCalls('publish_entries', ['entries' => ['about']]);
+
+        $thread = $this->terminal('Publish about', 'editor');
+        // Before the answer, a second "about" they can see makes the request ambiguous.
+        $this->entry('articles', 'about', published: false);
+        $this->terminal('yes', 'editor', $thread);
+
+        $record = ChangeRecord::sole();
+        $this->assertFalse(Entry::find('pages-about')->published());
+        $this->assertSame('approved', $record->outcome);
+        $this->assertSame('editor', $record->decided_by);
+        $this->assertStringContainsString('[about] matches 2 entries', (string) $record->error);
+        $this->assertStringContainsString('Nothing was changed', (string) $record->error);
+    }
+
     public function test_the_change_log_names_people_without_their_email(): void
     {
         $user = User::make()->id('nameless')->email('private@example.com');

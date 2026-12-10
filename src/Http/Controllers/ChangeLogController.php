@@ -130,7 +130,7 @@ class ChangeLogController
             'requestedBy' => $record->requested_by_name ?: $record->requested_by,
             'decidedBy' => $record->decided_by_name ?: $record->decided_by,
             'summary' => $hidden ? __("Part of this change is about content you can't view, so its details are hidden.") : $record->summary,
-            'error' => $record->error,
+            'error' => $hidden && filled($record->error) ? __("The change didn't go through. The details are about content you can't view.") : $record->error,
             'planned' => $record->outcome !== ChangeRecord::APPROVED,
             'entries' => $entries,
             'createdAt' => $record->created_at?->toIso8601String(),
@@ -208,7 +208,8 @@ class ChangeLogController
 
         return match (true) {
             $subject instanceof EntryContract, $subject instanceof AssetContract, $subject instanceof TermContract => $gate->allows('view', $subject),
-            $subject instanceof Variables => $gate->allows('edit', $subject->globalSet()) && (! Site::multiEnabled() || $viewer->can('access '.$subject->locale().' site')),
+            // The set's own "edit" is for configuring it; its values follow "edit {handle} globals".
+            $subject instanceof Variables => $gate->allows('edit', $subject) && (! Site::multiEnabled() || $viewer->can('access '.$subject->locale().' site')),
             $subject === null && filled($entry['collection'] ?? null) && ! str_contains((string) ($entry['id'] ?? ''), '::') && ! str_starts_with((string) ($entry['id'] ?? ''), 'globals:') => $viewer->hasPermission('view '.$entry['collection'].' entries'),
             default => false,
         };

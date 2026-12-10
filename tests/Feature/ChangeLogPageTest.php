@@ -7,6 +7,7 @@ use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Facades\Converse;
+use Statamic\Facades\GlobalSet;
 
 /**
  * Pro: CP > Tools > Assistant > Change log.
@@ -173,6 +174,61 @@ class ChangeLogPageTest extends TestCase
                 ->where('records.0.entries.1.changes', [])
                 ->where('records.0.entries.2.title', "A global set you can't view")
                 ->where('records.0.entries.2.changes', []));
+    }
+
+    public function test_deleted_content_shows_only_to_people_who_can_view_its_collection(): void
+    {
+        $this->record(['requested_by' => 'someone', 'entries' => [
+            ['id' => 'pages-gone', 'title' => 'Gone page', 'collection' => 'pages', 'site' => 'default', 'before' => ['published' => false], 'after' => ['published' => true]],
+        ]]);
+        $pagesViewer = $this->staff('pages-viewer', ['access cp', 'use converse assistant', 'view converse changes', 'view pages entries']);
+        $other = $this->staff('other', ['access cp', 'use converse assistant', 'view converse changes']);
+
+        $this->actingAs($pagesViewer)->get(cp_route('converse.changes'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('records.0.entries.0.title', 'Gone page')
+                ->where('records.0.entries.0.editUrl', null)
+                ->where('records.0.entries.0.changes.0.after', 'published'));
+        $this->actingAs($other)->get(cp_route('converse.changes'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('records.0.entries.0.title', "An entry you can't view")
+                ->where('records.0.entries.0.changes', []));
+    }
+
+    public function test_globals_show_their_values_to_people_who_can_edit_the_set(): void
+    {
+        $set = GlobalSet::make('settings')->title('Settings');
+        $set->save();
+        $set->makeLocalization('default')->data(['phone' => '2'])->save();
+        $this->record(['tool' => 'update_global_fields', 'requested_by' => 'someone', 'entries' => [
+            ['id' => 'globals:settings:default', 'title' => 'Settings', 'collection' => null, 'before' => ['phone' => '1'], 'after' => ['phone' => '2']],
+        ]]);
+        $globalsEditor = $this->staff('globals-editor', ['access cp', 'use converse assistant', 'view converse changes', 'edit settings globals']);
+
+        $this->actingAs($globalsEditor)->get(cp_route('converse.changes'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('records.0.entries.0.title', 'Settings')
+                ->where('records.0.entries.0.hidden', false)
+                ->where('records.0.entries.0.changes.0.before', '1')
+                ->where('records.0.entries.0.changes.0.after', '2'));
+    }
+
+    public function test_an_error_about_content_the_viewer_cant_view_is_hidden_too(): void
+    {
+        $this->entry('articles', 'news');
+        $error = '[news] matches 2 entries (Secret news [articles] id articles-news). Use the entry\'s id instead.';
+        $this->record(['requested_by' => 'someone', 'error' => $error, 'entries' => [
+            ['id' => 'articles-news', 'title' => 'Secret news', 'collection' => 'articles', 'site' => 'default', 'before' => ['published' => false], 'after' => ['published' => true]],
+        ]]);
+        $auditor = $this->staff('auditor', ['access cp', 'use converse assistant', 'view converse changes']);
+
+        $response = $this->actingAs($auditor)->get(cp_route('converse.changes'))->assertOk();
+
+        $response->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.error', "The change didn't go through. The details are about content you can't view."));
+        $this->assertStringNotContainsString('Secret news', $response->getContent());
+
+        // The person who asked, and anyone who can view it, still see the real error.
+        $this->page()->assertInertia(fn (AssertableInertia $page) => $page->where('records.0.error', $error));
     }
 
     public function test_people_see_the_values_of_their_own_changes(): void

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pro: in the change log, people who can see everyone's changes now see the values of global set changes when they can edit that set. Before, only super users and people who can configure globals could.
+- Pro: in the change log, a change that didn't go through no longer shows its error to people who see everyone's changes but can't view the content it's about (the error can name entries). They see that it didn't go through instead.
 - Pro: a CSV column named `_row` no longer overwrites the row numbers the import reports; it's read as `_row 2`.
 - Pro: the note that tells the model a CSV or PDF is kept on the server quotes the file name safely, so a name with quotes, brackets or line breaks can't add text of its own to the model's instructions.
 - Fixed: a Slack button click only counts as coming from a direct message when its channel id is a DM id (starting with "D"). The channel's name alone ("directmessage") is no longer trusted.
