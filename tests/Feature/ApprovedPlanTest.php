@@ -2,9 +2,13 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Tests\Concerns\ChatsInTheControlPanel;
+use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
+use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
+use Laravel\Converse\Facades\Converse;
 use Statamic\Facades\Entry;
 
 /**
@@ -13,6 +17,8 @@ use Statamic\Facades\Entry;
  */
 class ApprovedPlanTest extends TestCase
 {
+    use ChatsInTheControlPanel;
+
     private function super()
     {
         return $this->staff('super', super: true);
@@ -88,5 +94,46 @@ class ApprovedPlanTest extends TestCase
 
         $this->assertNotNull($this->as($this->super(), fn () => (new PublishEntries)->shouldRequestApproval($request)));
         $this->assertArrayHasKey('error', $this->publish($request));
+    }
+
+    /**
+     * The whole thing in the control panel chat: the card goes out, the
+     * content changes, then the person approves.
+     */
+    private function publishInTheChat(\Closure $meanwhile): void
+    {
+        Converse::agent('test-bot', TestAgent::class)->connections(['cp']);
+        config(['statamic-converse.bot' => 'test-bot']);
+        TestAgent::fake([new ToolCall('call-1', 'publish_entries', ['entries' => ['about', 'contact']]), 'Done.']);
+        $user = $this->super();
+
+        $thread = $this->ask($user, 'Publish about and contact');
+        $this->assertCount(1, $this->cards());
+        $meanwhile();
+        $this->answer($user, $thread, approve: true);
+    }
+
+    public function test_in_the_chat_a_change_after_the_card_stops_the_approved_run(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->entry('pages', 'contact', published: false);
+
+        // Someone publishes one of them before the card is answered.
+        $this->publishInTheChat(fn () => Entry::find('pages-contact')->published(true)->save());
+
+        $this->assertStringContainsString('This changed since you approved it', $this->toolResult()['error']);
+        $this->assertFalse(Entry::find('pages-about')->published());
+    }
+
+    public function test_in_the_chat_an_unchanged_card_runs_when_approved(): void
+    {
+        $this->entry('pages', 'about', published: false);
+        $this->entry('pages', 'contact', published: false);
+
+        $this->publishInTheChat(fn () => null);
+
+        $this->assertArrayNotHasKey('error', $this->toolResult());
+        $this->assertTrue(Entry::find('pages-about')->published());
+        $this->assertTrue(Entry::find('pages-contact')->published());
     }
 }
