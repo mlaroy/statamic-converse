@@ -144,6 +144,7 @@ All optional, in `.env` (or publish `config/statamic-converse.php`):
 | `STATAMIC_CONVERSE_CAP_USER_TOKENS` / `_CAP_USER_COST` | Pro: each person's monthly limit in tokens or estimated US dollars. Empty means no limit | none |
 | `STATAMIC_CONVERSE_CAP_SITE_TOKENS` / `_CAP_SITE_COST` | Pro: the whole site's monthly limit | none |
 | `STATAMIC_CONVERSE_MARKDOWN_HTML` | Pro: let the assistant save raw HTML in Markdown fields. Off by default, so HTML is stripped and unsafe links dropped, the same as Bard. Turn it on only if everyone who approves changes will check the HTML | `false` |
+| `STATAMIC_CONVERSE_CARD_ARGUMENTS` | What Slack approval cards show under the reason for the add-on's own tools: `none` (the reason already lists every change), `readable` (a short version, entries by title) or `raw` (the arguments as sent, with ids). The control panel's Details toggle always has the raw arguments | `none` |
 | `STATAMIC_CONVERSE_SEARCH_INDEX` | A Statamic search index `search_entries` uses for text searches, so it can match content as well as titles. Results stay limited to collections the person can view. | none (titles and slugs) |
 
 A dedicated index works best: your collections, with the fields that hold readable text. Statamic's indexes skip drafts unless you give them a filter; to let editors find drafts too, use the add-on's filter:

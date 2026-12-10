@@ -273,6 +273,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Arguments on chat app approval cards
+    |--------------------------------------------------------------------------
+    |
+    | What Slack approval cards show under the reason for the add-on's own
+    | write tools: "none" (the reason already says exactly what changes),
+    | "readable" (a short version, entries by title), or "raw" (the tool's
+    | arguments as sent, with entry ids). The control panel's Details toggle
+    | always shows the raw arguments.
+    |
+    */
+
+    'card_arguments' => env('STATAMIC_CONVERSE_CARD_ARGUMENTS', 'none'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Migrations
     |--------------------------------------------------------------------------
     |

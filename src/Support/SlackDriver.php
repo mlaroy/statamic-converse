@@ -2,12 +2,19 @@
 
 namespace Cascadia\StatamicConverse\Support;
 
+use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\Cards\Fields;
+use Laravel\Converse\Cards\Text;
 use Laravel\Converse\Drivers\Slack\SlackDriver as ConverseSlackDriver;
 
 /**
- * Converse's Slack driver with one correction: a button click from a
- * direct message is marked as a direct message.
+ * Converse's Slack driver with two changes:
+ *
+ * - approval cards show the arguments of the add-on's own write tools as
+ *   statamic-converse.card_arguments says (none by default; the reason
+ *   already says what changes), see CardArguments;
+ * - a button click from a direct message is marked as a direct message:
  *
  * Converse 1.1 builds a button's Action without that flag (Slack's message
  * events get it, its block_actions don't), so a run resumed by Approve or
@@ -15,10 +22,18 @@ use Laravel\Converse\Drivers\Slack\SlackDriver as ConverseSlackDriver;
  * refused to act (it only acts in direct messages), and Converse offered
  * its channel-only tools, so the tool list differed from the turn that
  * showed the card and Anthropic refused the reply's signed thinking.
- * Remove this once Converse marks these actions itself.
+ * Remove that part once Converse marks these actions itself.
  */
 class SlackDriver extends ConverseSlackDriver
 {
+    /**
+     * @return array<int, Fields|Text>
+     */
+    protected function approvalToolDetails(ApprovalTool $tool): array
+    {
+        return parent::approvalToolDetails(CardArguments::for($tool));
+    }
+
     /**
      * @param  array<string, mixed>  $payload
      * @return iterable<int, Action>
