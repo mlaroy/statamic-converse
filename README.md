@@ -21,16 +21,23 @@ It ships no agent of its own. Your site registers its bot and decides what it ca
 
 ## Free and Pro
 
-The free edition has everything above: the control panel chat, the chat apps, linked accounts, approvals, the basic tools and your own tools.
+Free:
+
+- the control panel chat, and Slack, Telegram and Teams with linked accounts;
+- approval cards, acting as the person, and "what you approve is what runs";
+- the basic tools: search, read, publish and unpublish entries (up to 20 at a time);
+- your own tools and tool packs, built on the same safety layer.
 
 Pro adds:
 
-- content tools to create and edit entries, Bard fields and their sets, assets and uploads (with duplicate detection), globals and taxonomy terms;
-- CSV imports, with a preview before anything changes;
-- drafts from PDFs, such as a brochure or spec sheet;
-- summary approval cards for big batches;
-- a change log of everything the assistant asked to do, with before and after values;
-- usage reports and monthly spending caps.
+- content tools: create entries as drafts, edit fields, Bard content and its sets, assets and uploads (with duplicate detection), globals, and taxonomy terms, including tagging up to 100 entries at once;
+- CSV imports: map columns to fields, preview what would change, then create and update entries in one approval;
+- drafts from PDFs: attach a brochure or spec sheet and get a draft entry, with the fields it couldn't fill named on the card;
+- summary approval cards for big batches, and publishing or unpublishing up to 100 entries at a time;
+- a change log of everything the assistant asked to do: who asked, who approved, and the before and after values;
+- usage reports and monthly spending caps, per person, per role and for the site.
+
+Every Pro feature in detail, and how to switch a site to Pro: [Pro edition](https://github.com/mlaroy/statamic-converse/blob/main/docs/pro.md).
 
 ## Requirements
 
@@ -56,7 +63,7 @@ Next steps: [installation](https://github.com/mlaroy/statamic-converse/blob/main
 
 ## Good to know
 
-- **Each message costs money.** Every reply calls your AI provider on your account. Converse limits each person to 10 messages a minute in the control panel chat by default.
+- **Each message costs money.** Every reply calls your AI provider on your account. Converse limits each person to 10 messages a minute in the control panel chat by default. Pro adds usage reports and [monthly spending caps](https://github.com/mlaroy/statamic-converse/blob/main/docs/pro.md#usage-and-spending-caps).
 - **What goes to the AI provider.** The messages people type, plus what the tools return: entry titles, statuses, URLs and field values. Fields hidden in the blueprint, and users' emails and passwords, are never sent. Check your provider's data terms before pointing it at private content.
 - **Direct messages only, by default.** In Slack or Teams channels, several people's messages can merge into one request, so the tools only work in DMs with the bot. Set `STATAMIC_CONVERSE_CHANNELS=true` to allow channels.
 - **Approvals expire after an hour,** and only the person who asked can click Approve or Reject.
@@ -70,7 +77,8 @@ This is an early release (0.x). It works, it has a full test suite, and it's bee
 
 Current limits:
 
-- The basic tools cover finding, reading, publishing and unpublishing entries. Editing fields and Bard content is up to the tools you write, or Pro.
+- On the free edition, the basic tools cover finding, reading, publishing and unpublishing entries. Editing fields and Bard content is up to the tools you write, or Pro.
+- Pro's `update_entry_fields` refuses replicator, grid, entries and some other fieldtypes for now, and the assistant can't create asset folders yet.
 - Telegram and Teams use the same linked-account code as Slack, but only Slack has been tested live so far.
 
 ## Documentation
@@ -79,6 +87,7 @@ Current limits:
 - [Chat apps](https://github.com/mlaroy/statamic-converse/blob/main/docs/chat-apps.md): Slack step by step, Telegram and Teams, linked accounts
 - [Configuration](https://github.com/mlaroy/statamic-converse/blob/main/docs/configuration.md): every setting, the search index, and everything else that's good to know
 - [Custom tools](https://github.com/mlaroy/statamic-converse/blob/main/docs/custom-tools.md): writing a safe tool, read-only tools, the basic tools, tool packs
+- [Pro edition](https://github.com/mlaroy/statamic-converse/blob/main/docs/pro.md): content tools, Bard, assets, globals, CSV import, drafts from PDFs, the change log, usage and caps
 
 ## Support
 

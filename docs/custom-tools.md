@@ -13,7 +13,7 @@ This creates `app/Ai/Tools/UpdateEntryTitle.php`, extending `Cascadia\StatamicCo
 - **always needs approval.** `shouldRequestApproval()` is final and ignores `withoutApproval()`. You write `approvalReason()`, which is shown on the approval card; say exactly what will change, e.g. `Price: $500,000 → $525,000`.
 - **runs as the person asking.** `actingUser()` returns their Statamic user, or throws `CannotActException` with a reason the bot can pass on.
 - **checks the control panel's own permissions.** `refusal($user, $entry, ['edit', 'publish'])` runs Statamic's entry policies and returns why not, or null.
-- **saves as that person.** `saveAs($entry, $user)` sets `updated_by`.
+- **saves as that person.** `saveAs($entry, $user)` sets `updated_by`. On the Pro edition, it's also how the change lands in the [change log](pro.md#change-log) with its before and after values. Look entries up with `findEntry()` so the "before" values are the ones the tool started from.
 - **only runs when a person asked.** Write tools aren't offered on turns started by a schedule or `$thread->prompt()`, or in chat app channels (see `STATAMIC_CONVERSE_CHANNELS`). `WriteTool::shouldRegister()` decides; Converse and the registry both check it.
 - **respects revisions.** On collections with revisions, `refusal()` refuses by default. Set `'revisions' => 'working_copy'` in the config and `saveAs()` saves the change as a working copy for review instead. Publishing and unpublishing are always refused on those collections.
 
@@ -51,7 +51,7 @@ This creates a tool that needs no approval, using the `ActsAsStatamicUser` trait
 |---|---|
 | `search_entries` | Finds entries by title or slug, in collections the person can view |
 | `get_entry` | One entry's status, links, last change and field values (not fields hidden in the blueprint) |
-| `publish_entries` | Publishes entries, one approval for the batch, all or nothing |
+| `publish_entries` | Publishes entries, one approval for the batch, all or nothing (up to 20 at a time, 100 on Pro) |
 | `unpublish_entries` | Takes entries off the site; nothing is deleted |
 
 There are no delete tools. Remove any of these from `tools` in the config if your bot shouldn't have them.
@@ -73,3 +73,5 @@ public function boot(): void
 ```
 
 Tool packs should build their write tools on `WriteTool` (or the `WritesAsStatamicUser` trait), so they get the same approvals and permission checks.
+
+On Pro, your own write tools and tool packs also get the change log and summary cards. See [Pro: your own tools](pro.md#your-own-tools).
