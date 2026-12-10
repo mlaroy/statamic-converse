@@ -4,7 +4,6 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Ai\KeepFilesOnServer;
 use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
-use Cascadia\StatamicConverse\Support\ApprovalAskers;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
@@ -25,8 +24,8 @@ use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User as ConverseUser;
 
 /**
- * A run resumed by a Slack button has to look like the run that showed the
- * card, or Anthropic refuses its signed thinking blocks.
+ * Slack approvals: the add-on's own middleware leaves signed thinking and
+ * attachments alone, and a failed answer is explained accurately.
  */
 class ChatAppResumeTest extends TestCase
 {
@@ -65,20 +64,6 @@ class ChatAppResumeTest extends TestCase
         $this->assertSame($history[1], $messages[1]);
         $this->assertSame(self::SIGNED, $messages[1]->replayBlocks[0]);
         $this->assertContains('ListUsers', $tools);
-    }
-
-    public function test_a_button_resume_drops_channel_only_tools_and_the_signed_thinking(): void
-    {
-        $dm = new Thread('slack', 'D123', 'ts', new ConverseUser('U0123'), directMessage: true);
-        ApprovalAskers::remember($dm, 'toolu_1');
-        $button = new Thread('slack', 'D123', 'ts', new ConverseUser('U0123'), directMessage: false);
-
-        [$messages, $tools] = $this->through($button);
-
-        $this->assertNotContains('ListUsers', $tools);
-        $this->assertContains('unpublish_entries', $tools);
-        $this->assertSame([['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'upload_attachment', 'input' => []]], $messages[1]->replayBlocks);
-        $this->assertCount(1, $messages[0]->attachments);
     }
 
     public function test_when_the_approved_change_ran_the_failure_message_says_so(): void

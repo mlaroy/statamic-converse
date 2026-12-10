@@ -31,7 +31,6 @@ class FreshStatamic
     public static function reset(): void
     {
         App::forgetInstance(BlinkStore::class);
-        ApprovalAskers::reset();
         Blink::clearResolvedInstance(BlinkStore::class);
 
         // The change log's in-flight state lives on a singleton too.

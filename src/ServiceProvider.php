@@ -12,6 +12,7 @@ use Cascadia\StatamicConverse\Search\IncludeDrafts;
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\FreshStatamic;
 use Cascadia\StatamicConverse\Support\ProviderStatus;
+use Cascadia\StatamicConverse\Support\SlackDriver;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Cascadia\StatamicConverse\Usage\UsageRecorder;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -22,6 +23,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Ai\Events\StepCompleted;
 use Laravel\Converse\Accounts\PendingLink;
+use Laravel\Converse\ConverseManager;
 use Laravel\Converse\ConverseServiceProvider;
 use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\Http\Controllers\Accounts\LinkAccountController as ConverseLinkAccountController;
@@ -53,6 +55,12 @@ class ServiceProvider extends AddonServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/statamic-converse.php', 'statamic-converse');
 
         $this->app->bind(ActingUser::class);
+
+        // Converse 1.1's Slack driver doesn't mark button clicks from a DM as
+        // a DM; this one does (see Support\SlackDriver).
+        $this->callAfterResolving(ConverseManager::class, function (ConverseManager $converse): void {
+            $converse->extend('slack', fn ($app, array $config) => new SlackDriver($config));
+        });
 
         // Converse's link page links the signed-in user as an Eloquent model;
         // this version links flat-file Statamic users too (StatamicAccount).

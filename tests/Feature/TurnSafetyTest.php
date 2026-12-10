@@ -4,10 +4,11 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
 use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
-use Cascadia\StatamicConverse\Support\ApprovalAskers;
 use Cascadia\StatamicConverse\Support\CannotActException;
+use Cascadia\StatamicConverse\Support\SlackDriver;
 use Cascadia\StatamicConverse\Tests\Fixtures\LinkedAccount;
 use Cascadia\StatamicConverse\Tests\Fixtures\RenameEntry;
+use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
@@ -18,7 +19,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\Tools\Request;
 use Laravel\Converse\Accounts\AccountLinker;
+use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Facades\Converse;
 use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
@@ -153,85 +157,103 @@ class TurnSafetyTest extends TestCase
     }
 
     /**
-     * The thread a Slack button resumes on, the way Converse builds it from
-     * a real block_actions payload (SlackDriver::actionEvents, then
-     * ConcurrencyManager::threadFor): the clicking user is on it, but an
-     * Action is never marked as a direct message. Some paths have no user.
+     * A block_actions payload the way Slack sends it for a button clicked
+     * in a message (Slack's interactivity payload shape).
+     *
+     * @return array<string, mixed>
      */
-    private function buttonThread(string $channel = 'test-channel', ?string $user = 'U0123'): Thread
+    private function blockActions(string $channel, string $channelName, string $user = 'U0123', string $actionId = 'converse_approve'): array
     {
-        return (new Thread('slack', $channel, '1796870985.728139'))
-            ->withBot('assistant')
-            ->withUser($user === null ? null : new ConverseUser($user, 'Mike'))
-            ->withDirectMessage(false);
+        return [
+            'type' => 'block_actions',
+            'user' => ['id' => $user, 'username' => 'mike', 'name' => 'mike', 'team_id' => 'T1'],
+            'api_app_id' => 'A1',
+            'container' => ['type' => 'message', 'message_ts' => '1796878402.327309', 'channel_id' => $channel, 'is_ephemeral' => false, 'thread_ts' => '1796870985.728139'],
+            'channel' => ['id' => $channel, 'name' => $channelName],
+            'message' => ['type' => 'message', 'ts' => '1796878402.327309', 'thread_ts' => '1796870985.728139', 'text' => 'Approval required'],
+            'actions' => [['action_id' => $actionId, 'block_id' => 'b1', 'value' => 'token-123', 'type' => 'button', 'action_ts' => '1796878410.111111']],
+        ];
     }
 
-    public function test_a_slack_approve_button_runs_the_tool_as_the_person_who_asked(): void
+    /**
+     * The thread Converse resumes on for that click: the event's thread with
+     * the clicking user and the event's direct message flag
+     * (ConcurrencyManager::threadFor).
+     *
+     * @return array{0: Action, 1: Thread}
+     */
+    private function clicked(array $payload): array
+    {
+        // A Slack connection and a bot on it, as a site has them.
+        config(['converse.connections.slack' => ['driver' => 'slack', 'token' => 'xoxb-test', 'signing_secret' => 'secret']]);
+        Converse::agent('assistant', TestAgent::class)->connections(['slack']);
+        $driver = app(ConverseManager::class)->instance('slack');
+        $action = iterator_to_array((fn () => $this->actionEvents($payload))->call($driver), false)[0];
+        $thread = $action->thread()->withBot('assistant')->withUser($action->user())->withDirectMessage($action->isDirectMessage());
+
+        return [$action, $thread];
+    }
+
+    public function test_the_add_on_uses_its_slack_driver_for_slack_connections(): void
+    {
+        config(['converse.connections.slack-test' => ['driver' => 'slack', 'token' => 'xoxb-test', 'signing_secret' => 'secret']]);
+
+        $this->assertInstanceOf(SlackDriver::class, app(ConverseManager::class)->instance('slack-test'));
+    }
+
+    public function test_a_slack_button_from_a_dm_resumes_with_the_same_tools_and_runs_as_the_person(): void
     {
         $this->entry('pages', 'about');
         $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
         $this->linkSlack('U0123', 'editor-2');
         $request = new Request(['entries' => ['about']], 'call-slack-1');
 
-        // The card, in the person's own direct message.
-        $card = $this->inThread('slack', 'U0123', fn () => (new UnpublishEntries)->shouldRequestApproval($request));
-        $this->assertNotNull($card);
+        // The person's own message in their DM shows the card.
+        $message = new Thread('slack', 'D0CQHES3VHT', '1796870985.728139', new ConverseUser('U0123', 'mike'), directMessage: true, bot: 'assistant');
+        $original = app(ThreadContext::class)->for($message, fn () => [$this->toolNames(), (new UnpublishEntries)->shouldRequestApproval($request)]);
 
-        // The button: tools still listed, the approval check finds the asker, and it runs as them.
-        app(ApprovalAskers::class)::reset();
-        [$tools, $approval, $result] = app(ThreadContext::class)->for($this->buttonThread(), fn () => [
+        // Their Approve click from that DM.
+        [$action, $thread] = $this->clicked($this->blockActions('D0CQHES3VHT', 'directmessage'));
+        [$tools, $approval, $result] = app(ThreadContext::class)->for($thread, fn () => [
             $this->toolNames(),
             (new UnpublishEntries)->shouldRequestApproval($request),
             json_decode((new UnpublishEntries)->handle($request), true),
         ]);
 
-        $this->assertContains(UnpublishEntries::class, $tools);
+        $this->assertTrue($action->isDirectMessage());
+        $this->assertSame($original[0], $tools);
+        $this->assertSame(
+            app(ThreadContext::class)->for($message, fn () => Toolset::default()->map(fn ($tool) => $tool::class)->all()),
+            app(ThreadContext::class)->for($thread, fn () => Toolset::default()->map(fn ($tool) => $tool::class)->all()),
+        );
         $this->assertNotNull($approval);
         $this->assertSame('editor-2', $result['by'] ?? null, json_encode($result));
         $this->assertFalse(Entry::find('pages-about')->published());
     }
 
-    public function test_a_button_thread_without_a_user_also_resumes_as_the_asker(): void
+    public function test_a_slack_button_in_a_channel_stays_a_channel(): void
     {
-        $this->entry('pages', 'about');
-        $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
+        $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'publish pages entries']);
         $this->linkSlack('U0123', 'editor-2');
-        $request = new Request(['entries' => ['about']], 'call-slack-2');
 
-        $this->inThread('slack', 'U0123', fn () => (new UnpublishEntries)->shouldRequestApproval($request));
-        ApprovalAskers::reset();
+        [$action, $thread] = $this->clicked($this->blockActions('C0123GENERAL', 'general'));
 
-        $result = app(ThreadContext::class)->for($this->buttonThread(user: null), fn () => [
-            $this->toolNames(),
-            (new UnpublishEntries)->shouldRequestApproval($request),
-            json_decode((new UnpublishEntries)->handle($request), true),
-        ])[2];
-
-        $this->assertSame('editor-2', $result['by'] ?? null, json_encode($result));
+        $this->assertFalse($action->isDirectMessage());
+        $this->assertNotContains(UnpublishEntries::class, app(ThreadContext::class)->for($thread, fn () => $this->toolNames()));
     }
 
-    public function test_someone_else_in_a_channel_doesnt_get_the_askers_direct_message(): void
+    public function test_a_click_acts_for_whoever_clicked_never_the_asker(): void
     {
-        $this->staff('editor-2', ['access cp', 'use converse assistant', 'view pages entries', 'edit pages entries', 'publish pages entries']);
-        $this->linkSlack('U0123', 'editor-2');
-        $this->entry('pages', 'about');
-        $this->inThread('slack', 'U0123', fn () => (new UnpublishEntries)->shouldRequestApproval(new Request(['entries' => ['about']], 'call-slack-3')));
-
-        $tools = app(ThreadContext::class)->for($this->buttonThread(user: 'U-other'), fn () => $this->toolNames());
-
-        $this->assertNotContains(UnpublishEntries::class, $tools);
-    }
-
-    public function test_a_button_with_no_card_behind_it_lists_no_write_tools_and_acts_for_nobody(): void
-    {
-        $this->staff('editor-2', ['access cp']);
+        $this->staff('editor-2', ['access cp', 'use converse assistant']);
+        $this->staff('other', ['access cp', 'use converse assistant']);
         $this->linkSlack('U0123', 'editor-2');
 
-        $tools = app(ThreadContext::class)->for($this->buttonThread('C-other'), fn () => $this->toolNames());
+        // Someone else's click resolves to them, and an unlinked click to nobody;
+        // Converse itself only lets the asker answer the card.
+        [, $thread] = $this->clicked($this->blockActions('D0CQHES3VHT', 'directmessage', user: 'U-NOT-LINKED'));
 
-        $this->assertNotContains(UnpublishEntries::class, $tools);
         $this->expectException(CannotActException::class);
-        app(ThreadContext::class)->for($this->buttonThread('C-other'), fn () => app(ActingUser::class)->resolve());
+        app(ThreadContext::class)->for($thread, fn () => app(ActingUser::class)->resolve());
     }
 
     public function test_a_failed_button_answer_is_explained_and_logged(): void
