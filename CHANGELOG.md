@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: after approving with a Slack button, the assistant's next reply failed on Anthropic ("Invalid signature in thinking block"), because the resumed run's tool list differed from the one that showed the card. The new `ResumeChatAppApprovals` agent middleware (in the example agent) keeps them the same. `AnswerFailedApprovals` now says when the approved change went through and only the rest of the request didn't.
 - Fixed: Approve and Reject buttons in Slack (and other chat apps) left the card pending, because the run resumed without knowing who asked. Cards now remember their asker, and the new `AnswerFailedApprovals` bot middleware tells the person if answering a card fails.
 - Pro: usage and spending caps. Every model call's tokens (input, cached input, output) and estimated cost are recorded; a Usage page shows this month's per person and for the site; each person sees their share on the Assistant page. Monthly caps in tokens or estimated dollars, per person (with role and super user overrides) and per site, through the `EnforceSpendingCaps` bot middleware, with one heads-up at 80%. Answering a card that's already shown always works.
 - The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`).
