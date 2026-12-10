@@ -9,6 +9,9 @@
 - Fixed: a site's or a tool pack's own write tools show their arguments on approval cards again, as the README says. Only the add-on's own tools hide them.
 - Approval cards, CSV previews and the change log show big numbers with thousands separators (Price: 699,000). Numbers under 10,000, such as years, stay as they are.
 - Pro: uploads recognise the same picture even when a chat app changed the file (Slack strips image metadata, so the bytes differ). Identical pixels count as the same image and it's reused ("already in the library (same image)"); a picture that only looks the same (resized or saved again) is never reused without asking. Uses GD; without it, files are compared byte for byte as before.
+- `make:converse-tool` now generates a working example that changes one field on one entry, with `plan()` and `approvedPlanProblem()`, so your own tools get "what you approve is what runs" and no card for a change that would be refused. Its approval card names the entry and shows old → new.
+- `make:converse-tool --read` generates a read-only tool that needs no approval and only sees entries the person can view.
+- README: how `plan()` and `approvedPlanProblem()` work in your own tools, how to make a read-only tool, and that "what you approve is what runs" covers your own tools when they implement `plan()`.
 - Telegram approval cards list each change on its own line. Telegram runs a table cell's lines together, so a reason over several lines now goes below the table.
 - README: how the add-on's small subclasses of Converse's Slack, Teams and Telegram drivers work, and how to extend them if your app has its own.
 - Fixed: some Slack files (PDFs, for example) failed to download with "status [302]", because Slack sends them on to a signed slack-files.com address. The add-on's Slack driver follows that redirect, at most twice, only to Slack's own file hosts, and sends the bot token only to Slack's API file host.

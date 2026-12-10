@@ -2,13 +2,19 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use App\Ai\Tools\RetitleEntry;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecorder;
 use Cascadia\StatamicConverse\Support\FreshStatamic;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
+use Cascadia\StatamicConverse\Tests\Fixtures\SiteAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Converse\Facades\Converse;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 use Statamic\Facades\User;
@@ -130,6 +136,37 @@ class ChangeLogTest extends TestCase
         $this->assertSame('approved', $record->outcome);
         $this->assertSame(['title' => 'About'], $record->entries[0]['before']);
         $this->assertSame(['title' => 'About us'], $record->entries[0]['after']);
+    }
+
+    public function test_a_tool_from_make_converse_tool_in_an_agents_own_tools_is_recorded(): void
+    {
+        $this->entry('pages', 'about');
+        $this->editor();
+
+        if (! class_exists(RetitleEntry::class, false)) {
+            $path = app_path('Ai/Tools/RetitleEntry.php');
+            File::delete($path);
+            $this->artisan('make:converse-tool', ['name' => 'RetitleEntry'])->assertSuccessful();
+            require $path;
+            File::delete($path);
+        }
+
+        // Added straight to the agent's tools(), as the README shows.
+        SiteAgent::$tools = [RetitleEntry::class];
+        Converse::agent('site-bot', SiteAgent::class)->connections(['terminal']);
+        SiteAgent::fake([new ToolCall('call-1', 'RetitleEntry', ['entry' => 'about', 'value' => 'About us']), 'Done.']);
+
+        $thread = (string) Str::uuid();
+        $this->artisan('converse:chat', ['bot' => 'site-bot', 'prompt' => 'Rename about', '--thread' => $thread, '--user' => 'editor'])->run();
+        $this->artisan('converse:chat', ['bot' => 'site-bot', 'prompt' => 'yes', '--thread' => $thread, '--user' => 'editor'])->run();
+
+        $record = ChangeRecord::sole();
+        $this->assertSame('RetitleEntry', $record->tool);
+        $this->assertSame('approved', $record->outcome);
+        $this->assertSame('Change the title of About [pages]: "About" → "About us"', $record->summary);
+        $this->assertSame(['title' => 'About'], $record->entries[0]['before']);
+        $this->assertSame(['title' => 'About us'], $record->entries[0]['after']);
+        $this->assertSame('About us', Entry::find('pages-about')->get('title'));
     }
 
     public function test_a_failed_change_keeps_a_plain_message_and_reports_the_details(): void
