@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Approval cards, CSV previews and the change log show big numbers with thousands separators (Price: 699,000). Numbers under 10,000, such as years, stay as they are.
 - Pro: uploads recognise the same picture even when a chat app changed the file (Slack strips image metadata, so the bytes differ). Identical pixels count as the same image and it's reused ("already in the library (same image)"); a picture that only looks the same (resized or saved again) is never reused without asking. Uses GD; without it, files are compared byte for byte as before.
 - Fixed: some Slack files (PDFs, for example) failed to download with "status [302]", because Slack sends them on to a signed slack-files.com address. The add-on's Slack driver follows that redirect, at most twice, only to Slack's own file hosts, and sends the bot token only to Slack's API file host.
 - Approval cards no longer show the tool's raw arguments (entry ids) under the reason, which already lists every change: in Slack, Teams and Telegram, and in the control panel, where Details is hidden for the add-on's own tools. `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable` shows a short version with entries by title everywhere (the control panel's Details fetches it), `raw` shows them as before. A site's own tools always show their arguments.

@@ -283,7 +283,7 @@ trait EditsFields
      */
     protected function describeNewValue(Field $field, mixed $value): string
     {
-        if (is_string($value) && $value !== '' && ! in_array($field->type(), ['assets', 'bard', 'select', 'radio', 'button_group', 'checkboxes', 'terms'], true)) {
+        if (is_string($value) && $value !== '' && ! in_array($field->type(), ['assets', 'bard', 'select', 'radio', 'button_group', 'checkboxes', 'terms', 'integer', 'float'], true)) {
             return ValueSafety::shown($value, static::NEW_VALUE_LIMIT);
         }
 
@@ -310,8 +310,26 @@ trait EditsFields
                 : collect((array) $value)->map(fn ($slug) => $this->termTitle($field, (string) $slug))->implode(', '),
             'bard' => BardContent::summary($value),
             'assets' => $value === null || $value === [] ? '(none)' : collect((array) $value)->map(fn ($path) => basename((string) $path))->implode(', '),
+            'integer', 'float' => $this->describeNumber($value),
             default => $this->preview($value),
         };
+    }
+
+    /**
+     * A number with thousands separators from 10,000 up (699,000), so big
+     * prices and counts read at a glance. Smaller numbers stay as they are,
+     * so years and short numbers don't get a comma. Decimals are kept as
+     * stored; anything that isn't a plain number is shown as it is.
+     */
+    protected function describeNumber(mixed $value): string
+    {
+        $text = is_int($value) || is_float($value) || is_string($value) ? trim((string) $value) : '';
+
+        if (! preg_match('/^(-?)(\d+)(\.\d+)?$/', $text, $parts) || strlen($parts[2]) < 5) {
+            return $this->preview($value);
+        }
+
+        return $parts[1].preg_replace('/\B(?=(\d{3})+$)/', ',', $parts[2]).($parts[3] ?? '');
     }
 
     /**

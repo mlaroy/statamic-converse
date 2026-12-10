@@ -17,6 +17,7 @@ use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\Enums\AttachmentType;
 use Statamic\Facades\Entry;
+use Statamic\Fields\Field;
 
 /**
  * Pro: creating and updating entries from a CSV in the chat.
@@ -115,7 +116,7 @@ CSV;
         $this->assertSame(['create' => 1, 'update' => 2, 'unchanged' => 1, 'skipped' => 2], $preview['counts']);
         $this->assertSame('drafts', $preview['new_entries']);
         $this->assertSame('Garden Suite', $preview['create'][0]['title']);
-        $this->assertSame(['Price' => '100000 → 525000', 'Status' => 'For sale → Sold', 'Tags' => '(none) → Waterfront'], $preview['update'][0]['changes']);
+        $this->assertSame(['Price' => '100,000 → 525,000', 'Status' => 'For sale → Sold', 'Tags' => '(none) → Waterfront'], $preview['update'][0]['changes']);
         $skipped = collect($preview['skipped'])->pluck('reason', 'row');
         $this->assertStringContainsString("doesn't have the option \"gone\"", $skipped[5]);
         $this->assertSame('it has the same mls as row 2', $skipped[6]);
@@ -192,9 +193,24 @@ CSV;
         $reason = $this->as($this->editor(), fn () => (new ImportCsv)->shouldRequestApproval(new Request($this->arguments()))->reason);
 
         $this->assertStringStartsWith('Update 2 and create 1 entries in Listings from listings.csv; 2 rows skipped; 1 already up to date. New entries are saved as drafts.', $reason);
-        $this->assertStringContainsString('• Row 2: Harbour View [listings]: Price: 100000 → 525000; Status: For sale → Sold; Tags: (none) → Waterfront', $reason);
+        $this->assertStringContainsString('• Row 2: Harbour View [listings]: Price: 100,000 → 525,000; Status: For sale → Sold; Tags: (none) → Waterfront', $reason);
         $this->assertStringContainsString('• Row 3: new "Garden Suite"', $reason);
         $this->assertStringContainsString('• Row 5 (A400) skipped:', $reason);
+    }
+
+    public function test_cards_show_big_numbers_with_thousands_separators(): void
+    {
+        $describe = fn (string $type, mixed $value): string => (fn () => $this->describeValue(new Field('n', ['type' => $type]), $value))->call(new ImportCsv);
+
+        $this->assertSame('699,000', $describe('integer', 699000));
+        $this->assertSame('699,000', $describe('integer', '699000'));
+        $this->assertSame('-1,250,000', $describe('integer', -1250000));
+        $this->assertSame('12,345.75', $describe('float', 12345.75));
+        $this->assertSame('2026', $describe('integer', 2026));
+        $this->assertSame('9999', $describe('integer', '9999'));
+        $this->assertSame('(empty)', $describe('integer', null));
+        $this->assertSame('12abc', $describe('integer', '12abc'));
+        $this->assertSame('699000', $describe('text', '699000'));
     }
 
     public function test_publishing_new_entries_needs_permission(): void

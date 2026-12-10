@@ -192,7 +192,7 @@ class ContentToolsTest extends TestCase
     {
         $reason = $this->reason(CreateEntry::class, ['collection' => 'listings', 'title' => 'Harbour View', 'fields' => $this->fields(['price' => '525000'])]);
 
-        $this->assertStringStartsWith("Create a draft entry \"Harbour View\" in Listings:\n• Title: Harbour View\n• Price: 525000\n• Slug: harbour-view", $reason);
+        $this->assertStringStartsWith("Create a draft entry \"Harbour View\" in Listings:\n• Title: Harbour View\n• Price: 525,000\n• Slug: harbour-view", $reason);
         $this->assertStringContainsString("It won't be on the website until someone publishes it.", $reason);
         $this->assertNull($this->as($this->lister(), fn () => (new CreateEntry)->shouldRequestApproval(new Request(['collection' => 'listings', 'title' => 'No price']))));
     }
@@ -206,7 +206,7 @@ class ContentToolsTest extends TestCase
         $reason = $this->reason(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '525000', 'status' => 'sold', 'summary' => 'Short now.'])]);
         $result = $this->tool(UpdateEntry::class, ['entry' => 'harbour-view', 'fields' => $this->fields(['price' => '525000', 'status' => 'sold', 'summary' => 'Short now.'])]);
 
-        $this->assertStringStartsWith("Change 3 fields on Harbour View [listings]:\n• Price: 100000 → 525000\n• Status: For sale → Sold\n• Summary: Lovely Lovely", $reason);
+        $this->assertStringStartsWith("Change 3 fields on Harbour View [listings]:\n• Price: 100,000 → 525,000\n• Status: For sale → Sold\n• Summary: Lovely Lovely", $reason);
         $this->assertStringContainsString('… → Short now.', $reason);
         $this->assertSame(['price', 'status', 'summary'], $result['changed']);
         $entry = Entry::find('listings-harbour-view');
