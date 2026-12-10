@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Slack approval cards no longer show the tool's raw arguments (entry ids) under the reason, which already lists every change. `STATAMIC_CONVERSE_CARD_ARGUMENTS=readable` shows a short version with entries by title, `raw` shows them as before. The control panel's Details toggle is unchanged.
 - Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on refused to act and the card stayed pending, and the reply after an approval could fail on Anthropic ("Invalid signature in thinking block") because the tool list had changed. The add-on now uses a Slack driver that marks those clicks correctly. The new `AnswerFailedApprovals` bot middleware tells the person if answering a card still fails, and says when the approved change itself went through.
 - The example agent caches its instructions and tool definitions (`#[CacheInstructions]`, `#[CacheToolDefinitions]`), so Anthropic bills most of each reply's input at the cached rate.
 - What you approve is what runs. Each card's plan is remembered, and if the content changed before the approval, nothing runs and the assistant says so. A request that would be refused completely gets no card; the assistant hears why instead.
