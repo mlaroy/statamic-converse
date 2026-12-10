@@ -10,6 +10,7 @@ use Inertia\Testing\AssertableInertia;
 use Laravel\Converse\Approval;
 use Laravel\Converse\ApprovalTool;
 use Laravel\Converse\ConverseManager;
+use Laravel\Converse\Drivers\Telegram\RichMessageRenderer;
 use Laravel\Converse\Facades\Converse;
 
 /**
@@ -85,5 +86,21 @@ class SlackCardsTest extends TestCase
         $this->assertSame(['entries' => ['pages-about']], $this->actingAs($user)->getJson($url('a_sites_own_tool'))->json('arguments'));
 
         $this->actingAs($this->staff('nobody', ['access cp']))->getJson($url('publish_entries'))->assertForbidden();
+    }
+
+    public function test_telegram_puts_a_multi_line_reason_below_the_table_one_line_each(): void
+    {
+        config(['converse.connections.telegram' => ['driver' => 'telegram', 'bot_token' => '123:abc']]);
+        Converse::agent('assistant', TestAgent::class)->connections(['telegram']);
+        $driver = app(ConverseManager::class)->instance('telegram');
+        $render = fn (string $reason): string => RichMessageRenderer::render((fn () => $this->approvalCard(new Approval('token', [new ApprovalTool('call-1', 'unpublish_entries', ['entries' => ['a']], $reason)])))->call($driver))['rich_message']['html'];
+
+        $html = $render("Unpublish 2 entries on the live website:\n• Orchard Farmhouse [listings]\n• Hillside Duplex [listings]");
+
+        $this->assertStringContainsString('<th>Tool</th><td>unpublish_entries</td>', $html);
+        $this->assertStringNotContainsString('<th>Reason</th>', $html);
+        $this->assertStringContainsString('<p>Unpublish 2 entries on the live website:</p><p>• Orchard Farmhouse [listings]</p><p>• Hillside Duplex [listings]</p>', $html);
+
+        $this->assertStringContainsString('<th>Reason</th><td>Publish one thing</td>', $render('Publish one thing'));
     }
 }
