@@ -14,7 +14,6 @@ class ContentTools
     /** @var list<class-string> */
     public const TOOLS = [
         DescribeCollection::class,
-        LoadTools::class,
         ListTerms::class,
         SearchAssets::class,
         ListAssetFolders::class,

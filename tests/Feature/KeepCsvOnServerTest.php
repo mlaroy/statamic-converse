@@ -49,6 +49,6 @@ class KeepCsvOnServerTest extends TestCase
         $stub = File::get(__DIR__.'/../../stubs/SiteAssistant.php.stub');
 
         $this->assertStringContainsString('implements Agent, Conversational, HasMiddleware, HasTools', $stub);
-        $this->assertStringContainsString('return [new KeepFilesOnServer, new ToolGroups];', $stub);
+        $this->assertStringContainsString('return [new KeepFilesOnServer];', $stub);
     }
 }
