@@ -2,6 +2,7 @@
 
 namespace App\Ai\Agents;
 
+use Cascadia\StatamicConverse\Ai\ResumeChatAppApprovals;
 use Cascadia\StatamicConverse\Support\AiProvider;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Laravel\Ai\Attributes\MaxSteps;
@@ -10,6 +11,7 @@ use Laravel\Ai\Attributes\CacheInstructions;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
+use Laravel\Ai\Contracts\HasMiddleware;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Promptable;
 use Stringable;
@@ -26,7 +28,7 @@ use Stringable;
 // prefixes on their own.
 #[CacheInstructions]
 #[CacheToolDefinitions]
-class SiteAssistant implements Agent, Conversational, HasTools
+class SiteAssistant implements Agent, Conversational, HasMiddleware, HasTools
 {
     use Promptable, RemembersConversations;
 
@@ -49,6 +51,15 @@ class SiteAssistant implements Agent, Conversational, HasTools
         - Every change needs a person to approve it and runs as that person, with their control panel permissions. If a tool refuses, pass on its reason and don't retry.
         - Keep replies short: a line of context, then bullets with links.
         MD;
+    }
+
+    /**
+     * Keeps approvals answered with chat app buttons (Slack) working with
+     * providers that sign their reasoning (Anthropic).
+     */
+    public function middleware(): array
+    {
+        return [new ResumeChatAppApprovals];
     }
 
     public function tools(): iterable

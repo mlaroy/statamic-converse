@@ -1,0 +1,104 @@
+<?php
+
+namespace Cascadia\StatamicConverse\Tests\Feature;
+
+use Cascadia\StatamicConverse\Ai\ResumeChatAppApprovals;
+use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
+use Cascadia\StatamicConverse\Support\ApprovalAskers;
+use Cascadia\StatamicConverse\Tests\TestCase;
+use Cascadia\StatamicConverse\Tools\SearchEntries;
+use Cascadia\StatamicConverse\Tools\UnpublishEntries;
+use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Events\ToolInvoked;
+use Laravel\Ai\Files\Image;
+use Laravel\Ai\Messages\AssistantMessage;
+use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\PendingStep;
+use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Ai\Tools\ToolNameResolver;
+use Laravel\Converse\Ai\Tools\ListUsers;
+use Laravel\Converse\BotEvents\Action;
+use Laravel\Converse\SentMessage;
+use Laravel\Converse\Thread;
+use Laravel\Converse\ThreadContext;
+use Laravel\Converse\User as ConverseUser;
+
+/**
+ * A run resumed by a Slack button has to look like the run that showed the
+ * card, or Anthropic refuses its signed thinking blocks.
+ */
+class ChatAppResumeTest extends TestCase
+{
+    protected ?string $edition = null;
+
+    private const SIGNED = ['type' => 'thinking', 'thinking' => '', 'signature' => 'CAQS4wgKEAgUGAI4AUIIdGhpbmtpbmc'];
+
+    /**
+     * @return array{0: list<mixed>, 1: list<string>}
+     */
+    private function through(Thread $thread): array
+    {
+        $history = [
+            new UserMessage('Put this on the Home page', [Image::fromBase64(base64_encode('jpg'), 'image/jpeg')->as('img_5265.jpg')]),
+            new AssistantMessage('', collect([new ToolCall('toolu_1', 'upload_attachment', [])]), [self::SIGNED, ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'upload_attachment', 'input' => []]], 'anthropic'),
+        ];
+        $tools = [new SearchEntries, new UnpublishEntries, new ListUsers];
+
+        $sent = null;
+        app(ThreadContext::class)->for($thread, function () use ($history, $tools, &$sent) {
+            (new ResumeChatAppApprovals)->handle(new PendingStep(1, false, 'anthropic', 'claude', null, $history, $tools, null, null), function (PendingStep $step) use (&$sent) {
+                $sent = $step;
+
+                return null;
+            });
+        });
+
+        return [$sent->messages, array_map(fn ($tool) => ToolNameResolver::resolve($tool), $sent->tools), $history];
+    }
+
+    public function test_an_ordinary_turn_passes_signed_thinking_and_attachments_through_unchanged(): void
+    {
+        [$messages, $tools, $history] = $this->through(new Thread('slack', 'D123', 'ts', new ConverseUser('U0123'), directMessage: true));
+
+        $this->assertSame($history[0], $messages[0]);
+        $this->assertSame($history[1], $messages[1]);
+        $this->assertSame(self::SIGNED, $messages[1]->replayBlocks[0]);
+        $this->assertContains('ListUsers', $tools);
+    }
+
+    public function test_a_button_resume_drops_channel_only_tools_and_the_signed_thinking(): void
+    {
+        $dm = new Thread('slack', 'D123', 'ts', new ConverseUser('U0123'), directMessage: true);
+        ApprovalAskers::remember($dm, 'toolu_1');
+        $button = new Thread('slack', 'D123', 'ts', new ConverseUser('U0123'), directMessage: false);
+
+        [$messages, $tools] = $this->through($button);
+
+        $this->assertNotContains('ListUsers', $tools);
+        $this->assertContains('unpublish_entries', $tools);
+        $this->assertSame([['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'upload_attachment', 'input' => []]], $messages[1]->replayBlocks);
+        $this->assertCount(1, $messages[0]->attachments);
+    }
+
+    public function test_when_the_approved_change_ran_the_failure_message_says_so(): void
+    {
+        $sent = [];
+        $thread = \Mockery::mock(Thread::class);
+        $thread->shouldReceive('send')->andReturnUsing(function ($text) use (&$sent) {
+            $sent[] = $text;
+
+            return \Mockery::mock(SentMessage::class);
+        });
+        $action = \Mockery::mock(Action::class);
+        $action->shouldReceive('thread')->andReturn($thread);
+
+        (new AnswerFailedApprovals)->handle($action, function () {
+            event(new ToolInvoked('inv', 'tool-inv', \Mockery::mock(Agent::class), new UnpublishEntries, [], json_encode(['unpublished' => [['title' => 'About']]]), 0.1));
+
+            throw new \RuntimeException('Invalid signature in thinking block');
+        });
+
+        $this->assertSame("Unpublished: About. But I hit an error before I could finish, so anything else you asked for in that message hasn't been done yet. Ask me to carry on.", $sent[0]);
+        $this->assertStringContainsString('may not have gone through', AnswerFailedApprovals::message([]));
+    }
+}
