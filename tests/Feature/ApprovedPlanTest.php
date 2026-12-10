@@ -254,4 +254,21 @@ class ApprovedPlanTest extends TestCase
         $this->assertSame(525000, Entry::find('listings-harbour-view')->get('price'));
         $this->assertSame('Lovely', Entry::find('listings-harbour-view')->get('summary'));
     }
+
+    public function test_in_the_chat_a_field_edited_after_the_card_stops_the_approved_update(): void
+    {
+        Converse::agent('test-bot', TestAgent::class)->connections(['cp']);
+        config(['statamic-converse.bot' => 'test-bot']);
+        TestAgent::fake([new ToolCall('call-1', 'update_entry_fields', ['entry' => 'harbour-view', 'fields' => [['handle' => 'price', 'value' => '525000']]]), 'Done.']);
+        $this->listing('harbour-view');
+        $user = $this->lister();
+
+        $thread = $this->ask($user, 'Set the price to 525000');
+        $this->assertStringContainsString('Price: 100,000 → 525,000', $this->cards()[0]);
+        Entry::find('listings-harbour-view')->set('price', 450000)->save();
+        $this->answer($user, $thread, approve: true);
+
+        $this->assertStringContainsString('This changed since you approved it', $this->toolResult()['error']);
+        $this->assertSame(450000, Entry::find('listings-harbour-view')->get('price'));
+    }
 }

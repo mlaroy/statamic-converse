@@ -10,6 +10,8 @@ use Cascadia\StatamicConverse\Usage\EnforceSpendingCaps;
 use Cascadia\StatamicConverse\Usage\Prices;
 use Cascadia\StatamicConverse\Usage\UsageRecord;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Responses\Data\Meta;
@@ -234,5 +236,86 @@ class UsageAndCapsTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('usageLine', "12% of this month's assistant limit used. It resets on ".Caps::resetsOn().'.')
                 ->where('usageUrl', null));
+    }
+
+    /**
+     * One message in the terminal; whether the cap stopped it (the model's
+     * reply never came, the limit message did).
+     */
+    private function stopped(string $user = 'editor'): bool
+    {
+        TestAgent::fake(['The model answered.']);
+        Artisan::call('converse:chat', ['bot' => 'test-bot', 'prompt' => 'Hi', '--thread' => (string) Str::uuid(), '--user' => $user]);
+        $output = Artisan::output();
+
+        $this->assertNotSame(str_contains($output, 'The model answered.'), str_contains($output, 'assistant limit'), $output);
+
+        return str_contains($output, "You've reached this month's assistant limit");
+    }
+
+    public function test_a_cost_cap_stops_a_person_like_a_token_cap(): void
+    {
+        config(['statamic-converse.caps.user_cost' => 1]);
+        $this->editor();
+        $this->used('editor', 10, 0.5);
+
+        $this->assertFalse($this->stopped());
+
+        $this->used('editor', 10, 0.6);
+
+        $this->assertTrue($this->stopped());
+    }
+
+    public function test_a_limit_of_zero_stops_everyone_it_applies_to(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 0]);
+        $this->editor();
+
+        $this->assertTrue($this->stopped());
+    }
+
+    public function test_super_users_have_their_own_limit_when_one_is_set(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 10]);
+        $this->staff('admin', super: true);
+        $this->used('admin', 50);
+
+        // Without a super user limit, the default applies to them too.
+        $this->assertTrue($this->stopped('admin'));
+
+        config(['statamic-converse.caps.super' => ['tokens' => null]]);
+        $this->assertFalse($this->stopped('admin'));
+
+        config(['statamic-converse.caps.super' => ['tokens' => 40]]);
+        $this->assertTrue($this->stopped('admin'));
+    }
+
+    public function test_last_months_usage_doesnt_count(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 100, 'statamic-converse.caps.site_tokens' => 100]);
+        $this->editor();
+        $this->used('editor', 5000);
+        UsageRecord::query()->update(['created_at' => now()->startOfMonth()->subSecond()]);
+
+        $this->assertSame(0, Caps::used('editor')['tokens']);
+        $this->assertFalse($this->stopped());
+    }
+
+    public function test_a_capped_message_in_the_control_panel_never_reaches_the_model(): void
+    {
+        config(['statamic-converse.caps.user_tokens' => 10]);
+        $editor = $this->editor();
+        $this->used('editor', 50);
+        TestAgent::fake(['Should not be said.']);
+        $thread = $this->actingAs($editor)->get(cp_route('converse.assistant'))->viewData('page')['props']['chat']['threadId'];
+
+        Inertia::flushShared();
+        $response = $this->actingAs($editor)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/test-bot/cp', [
+            'threadId' => $thread,
+            'messages' => [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Hi']]]],
+        ]);
+
+        $response->assertSuccessful();
+        TestAgent::assertNeverPrompted();
     }
 }
