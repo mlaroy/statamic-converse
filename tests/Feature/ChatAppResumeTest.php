@@ -8,6 +8,7 @@ use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Events\ToolInvoked;
 use Laravel\Ai\Files\Image;
@@ -66,7 +67,13 @@ class ChatAppResumeTest extends TestCase
         $this->assertContains('ListUsers', $tools);
     }
 
-    public function test_when_the_approved_change_ran_the_failure_message_says_so(): void
+    /**
+     * A button answer whose resume runs this callback; returns what the
+     * person was sent.
+     *
+     * @return list<string>
+     */
+    private function answer(\Closure $resume, mixed &$result = null): array
     {
         $sent = [];
         $thread = \Mockery::mock(Thread::class);
@@ -78,7 +85,28 @@ class ChatAppResumeTest extends TestCase
         $action = \Mockery::mock(Action::class);
         $action->shouldReceive('thread')->andReturn($thread);
 
-        (new AnswerFailedApprovals)->handle($action, function () {
+        $result = (new AnswerFailedApprovals)->handle($action, $resume);
+
+        return $sent;
+    }
+
+    public function test_a_failed_button_answer_is_explained_and_logged(): void
+    {
+        $reported = [];
+        app(ExceptionHandler::class)->reportable(function (\Throwable $e) use (&$reported) {
+            $reported[] = $e->getMessage();
+        });
+
+        $sent = $this->answer(fn () => throw new \RuntimeException('No such tool'), $result);
+
+        $this->assertNull($result);
+        $this->assertStringContainsString('Something went wrong while answering that approval', $sent[0]);
+        $this->assertContains('No such tool', $reported);
+    }
+
+    public function test_when_the_approved_change_ran_the_failure_message_says_so(): void
+    {
+        $sent = $this->answer(function () {
             event(new ToolInvoked('inv', 'tool-inv', \Mockery::mock(Agent::class), new UploadAttachment, [], json_encode(['uploaded' => ['path' => 'photos/img_5265.jpg']]), 0.1));
 
             throw new \RuntimeException('Invalid signature in thinking block');

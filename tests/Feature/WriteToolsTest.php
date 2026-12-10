@@ -193,6 +193,6 @@ class WriteToolsTest extends TestCase
         $this->assertStringContainsString('Nothing was changed', $result['error']);
         $this->assertFalse(Entry::find('pages-news')->published());
         $this->assertSame('articles-news', $byId['published'][0]['id']);
-        $this->assertFalse(Entry::find('pages-news')->published());
+        $this->assertTrue(Entry::find('articles-news')->published());
     }
 }

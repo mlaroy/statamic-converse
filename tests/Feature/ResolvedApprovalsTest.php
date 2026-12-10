@@ -3,10 +3,10 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Support\ResolvedApprovals;
+use Cascadia\StatamicConverse\Tests\Concerns\ChatsInTheControlPanel;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Illuminate\Support\Facades\File;
-use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Converse\Facades\Converse;
@@ -18,6 +18,8 @@ use Laravel\Converse\Models\Thread;
  */
 class ResolvedApprovalsTest extends TestCase
 {
+    use ChatsInTheControlPanel;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -29,22 +31,7 @@ class ResolvedApprovalsTest extends TestCase
     private function chat($user, bool $approve): array
     {
         TestAgent::fake([new ToolCall('call-1', 'publish_entries', ['entries' => ['about']]), 'Done.']);
-        $chat = $this->actingAs($user)->get(cp_route('converse.assistant'))->viewData('page')['props']['chat'];
-        $thread = $chat['threadId'];
-
-        Inertia::flushShared();
-        $this->actingAs($user)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/test-bot/cp', [
-            'threadId' => $thread,
-            'messages' => [['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Publish about']]]],
-        ])->assertSuccessful();
-
-        Inertia::flushShared();
-        $this->actingAs($user)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/test-bot/cp', [
-            'threadId' => $thread,
-            'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => $approve]]],
-        ])->assertSuccessful();
-
-        Inertia::flushShared();
+        $this->answer($user, $this->ask($user, 'Publish about'), $approve);
 
         return $this->actingAs($user)->get(cp_route('converse.assistant'))->viewData('page')['props']['resolvedApprovals'];
     }

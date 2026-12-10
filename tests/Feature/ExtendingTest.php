@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Tests\Concerns\ChatsInTheControlPanel;
 use Cascadia\StatamicConverse\Tests\Fixtures\RenameEntry;
 use Cascadia\StatamicConverse\Tests\Fixtures\SiteAgent;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
@@ -11,9 +12,7 @@ use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Inertia\Inertia;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Tools\Request;
@@ -29,6 +28,8 @@ use Statamic\Facades\Entry;
  */
 class ExtendingTest extends TestCase
 {
+    use ChatsInTheControlPanel;
+
     public function test_the_registry_has_the_basic_tools_and_takes_more_from_other_packages(): void
     {
         $registry = app(ToolRegistry::class);
@@ -97,61 +98,6 @@ class ExtendingTest extends TestCase
         Converse::agent('site-bot', SiteAgent::class)->connections(['cp']);
         config(['statamic-converse.bot' => 'site-bot']);
         SiteAgent::fake([new ToolCall('call-1', class_basename($tool), $arguments), 'Done.']);
-    }
-
-    /**
-     * Send a message in the control panel chat. Returns the thread id.
-     */
-    private function ask(StatamicUser $user, string $message): string
-    {
-        $thread = $this->actingAs($user)->get(cp_route('converse.assistant'))->viewData('page')['props']['chat']['threadId'];
-
-        Inertia::flushShared();
-        $this->actingAs($user)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/site-bot/cp', [
-            'threadId' => $thread,
-            'messages' => [['role' => 'user', 'content' => [['type' => 'text', 'text' => $message]]]],
-        ])->assertSuccessful();
-
-        return $thread;
-    }
-
-    private function answer(StatamicUser $user, string $thread, bool $approve): void
-    {
-        Inertia::flushShared();
-
-        $this->actingAs($user)->withHeaders(['Accept' => 'text/event-stream'])->post('/converse/site-bot/cp', [
-            'threadId' => $thread,
-            'resume' => [['interruptId' => 'call-1', 'status' => 'resolved', 'payload' => ['approved' => $approve]]],
-        ])->assertSuccessful();
-    }
-
-    /**
-     * What the person saw on approval cards in this chat.
-     *
-     * @return array<int, string>
-     */
-    private function cards(): array
-    {
-        return $this->events('RUN_FINISHED')
-            ->flatMap(fn (array $event) => $event['outcome']['interrupts'] ?? [])
-            ->pluck('message')
-            ->all();
-    }
-
-    /**
-     * What the tool told the model.
-     */
-    private function toolResult(): array
-    {
-        return json_decode($this->events('TOOL_CALL_RESULT')->sole()['content'], true);
-    }
-
-    private function events(string $type)
-    {
-        return DB::table('converse_thread_events')->orderBy('sequence')->pluck('payload')
-            ->map(fn (string $payload) => json_decode($payload, true))
-            ->where('type', $type)
-            ->values();
     }
 
     private function editor(): StatamicUser
