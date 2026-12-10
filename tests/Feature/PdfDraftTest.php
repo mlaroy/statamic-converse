@@ -6,6 +6,7 @@ use Cascadia\StatamicConverse\Ai\KeepCsvOnServer;
 use Cascadia\StatamicConverse\Ai\KeepFilesOnServer;
 use Cascadia\StatamicConverse\Support\PdfException;
 use Cascadia\StatamicConverse\Support\PdfFile;
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\CreateEntry;
@@ -33,6 +34,7 @@ use Statamic\Facades\Entry;
  */
 class PdfDraftTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
 
     protected ?string $edition = 'pro';
@@ -53,16 +55,7 @@ class PdfDraftTest extends TestCase
 
     private function attachPdf(?string $contents = null, string $name = 'seaside-brochure.pdf'): void
     {
-        $contents ??= File::get(__DIR__.'/../Fixtures/brochure.pdf');
-        Storage::fake('converse');
-        Storage::disk('converse')->put('staged/'.$name, $contents);
-        $attachment = new Attachment(AttachmentType::Document, 'application/pdf', $name, strlen($contents), 'pdf-1', null, 'converse', 'staged/'.$name);
-        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
-    }
-
-    private function tool(string $tool, array $arguments, $user = null): array
-    {
-        return json_decode($this->as($user ?? $this->lister(), fn () => (new $tool)->handle(new Request($arguments))), true);
+        $this->attachFile($name, $contents ?? File::get(__DIR__.'/../Fixtures/brochure.pdf'), id: 'pdf-1');
     }
 
     public function test_inspect_pdf_reads_text_and_lists_images_as_untrusted_content(): void

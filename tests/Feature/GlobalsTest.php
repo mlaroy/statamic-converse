@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Support\BardContent;
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\TestCase;
@@ -12,7 +13,6 @@ use Cascadia\StatamicConverse\Tools\ListGlobals;
 use Cascadia\StatamicConverse\Tools\UpdateGlobals;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia;
-use Laravel\Ai\Tools\Request;
 use Statamic\Facades\GlobalSet;
 use Statamic\Facades\Site;
 
@@ -23,6 +23,7 @@ use Statamic\Facades\Site;
  */
 class GlobalsTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
     use RunsChats;
 
@@ -79,21 +80,6 @@ YAML);
         return $this->staff('editor', ['access cp', 'use converse assistant', 'edit site_settings globals', ...$extra]);
     }
 
-    private function tool(string $tool, array $arguments, $user): array
-    {
-        return json_decode($this->as($user, fn () => (new $tool)->handle(new Request($arguments))), true);
-    }
-
-    private function reason(array $arguments, $user): string
-    {
-        return $this->as($user, fn () => (new UpdateGlobals)->shouldRequestApproval(new Request($arguments))->reason);
-    }
-
-    private function field(string $handle, string $value, array $extra = []): array
-    {
-        return [['handle' => $handle, 'value' => $value, ...$extra]];
-    }
-
     public function test_people_without_the_permission_dont_see_or_change_a_set(): void
     {
         $this->singleSite();
@@ -142,7 +128,7 @@ YAML);
             ['handle' => 'logo', 'value' => 'elsewhere/logo.png'],
         ]];
 
-        $reason = $this->reason($arguments, $editor);
+        $reason = $this->reason(UpdateGlobals::class, $arguments, $editor);
         $this->tool(UpdateGlobals::class, $arguments, $editor);
 
         $this->assertStringStartsWith("Change 3 fields on Globals › Site settings:\n• Phone: 555-0100 → 555-0199\n• Announcement: (empty) → 1 block: \"Closed Monday.\"\n• Logo: (none) → logo.png", $reason);
@@ -175,7 +161,7 @@ YAML);
         $this->assertTrue(collect($fr['fields'])->firstWhere('handle', 'phone')['inherited']);
 
         $arguments = ['globals' => 'site_settings', 'site' => 'fr', 'fields' => $this->field('phone', '01 23 45 67 89')];
-        $reason = $this->reason($arguments, $editor);
+        $reason = $this->reason(UpdateGlobals::class, $arguments, $editor);
         $this->tool(UpdateGlobals::class, $arguments, $editor);
 
         $this->assertStringStartsWith("Change 1 field on Globals › Site settings (fr):\n• Phone: 555-0100 (inherited) → 01 23 45 67 89", $reason);

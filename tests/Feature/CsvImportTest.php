@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Support\Edition;
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\TestCase;
@@ -11,11 +12,7 @@ use Cascadia\StatamicConverse\Tools\ImportCsv;
 use Cascadia\StatamicConverse\Tools\InspectCsv;
 use Cascadia\StatamicConverse\Tools\PreviewCsvImport;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Actions\ListAttachmentsAction;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Enums\AttachmentType;
 use Statamic\Facades\Entry;
 use Statamic\Fields\Field;
 
@@ -24,6 +21,7 @@ use Statamic\Fields\Field;
  */
 class CsvImportTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
     use RunsChats;
 
@@ -59,11 +57,7 @@ CSV;
 
     private function attachCsv(string $contents, string $name = 'listings.csv'): void
     {
-        Storage::fake('converse');
-        Storage::disk('converse')->put('staged/'.$name, $contents);
-        $attachment = new Attachment(AttachmentType::Document, 'text/csv', $name, strlen($contents), 'csv-1', null, 'converse', 'staged/'.$name);
-
-        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
+        $this->attachFile($name, $contents, id: 'csv-1');
     }
 
     private function arguments(array $extra = []): array

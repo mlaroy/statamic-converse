@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Support\BardContent;
 use Cascadia\StatamicConverse\Support\ChatFiles;
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
@@ -19,11 +20,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\LazyCollection;
 use Inertia\Inertia;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Actions\ListAttachmentsAction;
 use Laravel\Converse\Attachment;
 use Laravel\Converse\BotEvents\Message;
 use Laravel\Converse\Contracts\ConversationStore;
-use Laravel\Converse\Enums\AttachmentType;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User;
@@ -36,6 +35,7 @@ use Statamic\Facades\Entry;
  */
 class BardAndAssetsTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
     use RunsChats;
 
@@ -56,25 +56,6 @@ class BardAndAssetsTest extends TestCase
         $this->tearDownListings();
 
         parent::tearDown();
-    }
-
-    private function tool(string $tool, array $arguments, $user = null): array
-    {
-        $user ??= $this->lister();
-
-        return json_decode($this->as($user, fn () => (new $tool)->handle(new Request($arguments))), true);
-    }
-
-    private function reason(string $tool, array $arguments, $user = null): string
-    {
-        $user ??= $this->lister();
-
-        return $this->as($user, fn () => (new $tool)->shouldRequestApproval(new Request($arguments))->reason);
-    }
-
-    private function field(string $handle, string $value, array $extra = []): array
-    {
-        return [['handle' => $handle, 'value' => $value, ...$extra]];
     }
 
     private function nodes(array $entryData): array
@@ -261,14 +242,7 @@ class BardAndAssetsTest extends TestCase
 
     private function attach(string $name = 'Front Porch!.png', string $contents = '', string $mime = 'image/png'): Attachment
     {
-        Storage::fake('converse');
-        Storage::disk('converse')->put('staged/'.$name, $contents ?: base64_decode(self::PNG));
-
-        $attachment = new Attachment(AttachmentType::fromMimeType($mime), $mime, $name, strlen($contents ?: base64_decode(self::PNG)), 'att-1', null, 'converse', 'staged/'.$name);
-
-        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
-
-        return $attachment;
+        return $this->attachFile($name, $contents ?: base64_decode(self::PNG), $mime);
     }
 
     public function test_temporary_upload_copies_are_removed_on_every_path(): void

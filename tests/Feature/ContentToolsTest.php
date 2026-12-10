@@ -4,6 +4,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
 use Cascadia\StatamicConverse\Support\Edition;
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\TestCase;
@@ -29,6 +30,7 @@ use Statamic\Facades\Term;
  */
 class ContentToolsTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
     use RunsChats;
 
@@ -46,20 +48,6 @@ class ContentToolsTest extends TestCase
         $this->tearDownListings();
 
         parent::tearDown();
-    }
-
-    private function tool(string $tool, array $arguments, $user = null): array
-    {
-        $user ??= $this->lister();
-
-        return json_decode($this->as($user, fn () => (new $tool)->handle(new Request($arguments))), true);
-    }
-
-    private function reason(string $tool, array $arguments, $user = null): string
-    {
-        $user ??= $this->lister();
-
-        return $this->as($user, fn () => (new $tool)->shouldRequestApproval(new Request($arguments))->reason);
     }
 
     private function fields(array $values): array

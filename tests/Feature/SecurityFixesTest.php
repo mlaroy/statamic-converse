@@ -2,6 +2,7 @@
 
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\TestCase;
 use Cascadia\StatamicConverse\Tools\CreateEntry;
@@ -11,11 +12,7 @@ use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\TagEntries;
 use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Actions\ListAttachmentsAction;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Enums\AttachmentType;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 
@@ -24,6 +21,7 @@ use Statamic\Facades\Entry;
  */
 class SecurityFixesTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
 
     protected ?string $edition = 'pro';
@@ -42,17 +40,9 @@ class SecurityFixesTest extends TestCase
         parent::tearDown();
     }
 
-    private function tool(string $tool, array $arguments, $user = null): array
-    {
-        return json_decode($this->as($user ?? $this->lister(), fn () => (new $tool)->handle(new Request($arguments))), true);
-    }
-
     private function attachCsv(string $contents): void
     {
-        Storage::fake('converse');
-        Storage::disk('converse')->put('staged/listings.csv', $contents);
-        $attachment = new Attachment(AttachmentType::Document, 'text/csv', 'listings.csv', strlen($contents), 'csv-1', null, 'converse', 'staged/listings.csv');
-        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
+        $this->attachFile('listings.csv', $contents, id: 'csv-1');
     }
 
     /**

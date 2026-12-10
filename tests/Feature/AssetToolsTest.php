@@ -3,6 +3,7 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\ChangeLog\ChangeRecord;
+use Cascadia\StatamicConverse\Tests\Concerns\CallsTools;
 use Cascadia\StatamicConverse\Tests\Concerns\HasListings;
 use Cascadia\StatamicConverse\Tests\Concerns\RunsChats;
 use Cascadia\StatamicConverse\Tests\TestCase;
@@ -11,10 +12,6 @@ use Cascadia\StatamicConverse\Tools\UpdateEntry;
 use Cascadia\StatamicConverse\Tools\UploadAttachment;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
-use Laravel\Ai\Tools\Request;
-use Laravel\Converse\Actions\ListAttachmentsAction;
-use Laravel\Converse\Attachment;
-use Laravel\Converse\Enums\AttachmentType;
 use Statamic\Facades\Asset;
 use Statamic\Facades\AssetContainer;
 use Statamic\Facades\Entry;
@@ -25,6 +22,7 @@ use Statamic\Facades\Entry;
  */
 class AssetToolsTest extends TestCase
 {
+    use CallsTools;
     use HasListings;
     use RunsChats;
 
@@ -45,25 +43,6 @@ class AssetToolsTest extends TestCase
         $this->tearDownListings();
 
         parent::tearDown();
-    }
-
-    private function tool(string $tool, array $arguments, $user): array
-    {
-        return json_decode($this->as($user, fn () => (new $tool)->handle(new Request($arguments))), true);
-    }
-
-    private function reason(string $tool, array $arguments, $user): string
-    {
-        return $this->as($user, fn () => (new $tool)->shouldRequestApproval(new Request($arguments))->reason);
-    }
-
-    private function attach(string $name, string $contents, string $mime = 'image/jpeg'): void
-    {
-        Storage::fake('converse');
-        Storage::disk('converse')->put('staged/'.$name, $contents);
-        $attachment = new Attachment(AttachmentType::fromMimeType($mime), $mime, $name, strlen($contents), 'att-1', null, 'converse', 'staged/'.$name);
-
-        $this->mock(ListAttachmentsAction::class, fn ($mock) => $mock->shouldReceive('handle')->andReturn(collect([$attachment])));
     }
 
     private function png(int $red): string
@@ -128,7 +107,7 @@ class AssetToolsTest extends TestCase
 
     public function test_an_identical_file_with_the_same_name_is_reused_not_uploaded(): void
     {
-        $this->attach('one.jpg', self::LIBRARY_CONTENT);
+        $this->attachFile('one.jpg', self::LIBRARY_CONTENT);
         $this->listing('harbour-view');
         $arguments = ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'];
 
@@ -143,7 +122,7 @@ class AssetToolsTest extends TestCase
 
     public function test_reusing_doesnt_need_upload_permission(): void
     {
-        $this->attach('one.jpg', self::LIBRARY_CONTENT);
+        $this->attachFile('one.jpg', self::LIBRARY_CONTENT);
         $this->listing('harbour-view');
 
         $result = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'], $this->lister());
@@ -153,7 +132,7 @@ class AssetToolsTest extends TestCase
 
     public function test_with_nothing_to_attach_an_identical_file_is_just_reported(): void
     {
-        $this->attach('one.jpg', self::LIBRARY_CONTENT);
+        $this->attachFile('one.jpg', self::LIBRARY_CONTENT);
 
         $result = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'container' => 'assets', 'folder' => 'listings'], $this->uploader());
 
@@ -162,7 +141,7 @@ class AssetToolsTest extends TestCase
 
     public function test_the_same_content_under_another_name_is_offered_first(): void
     {
-        $this->attach('porch.jpg', self::LIBRARY_CONTENT);
+        $this->attachFile('porch.jpg', self::LIBRARY_CONTENT);
         $this->listing('harbour-view');
         $arguments = ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'hero'];
 
@@ -181,7 +160,7 @@ class AssetToolsTest extends TestCase
         Storage::disk('assets')->put('listings/porch.png', $this->png(10));
         AssetContainer::find('assets')->makeAsset('listings/porch.png')->save();
         $new = $this->png(200);
-        $this->attach('porch.png', $new, 'image/png');
+        $this->attachFile('porch.png', $new, 'image/png');
         $this->listing('harbour-view');
         $arguments = ['attachment_id' => 'att-1', 'entry' => 'harbour-view', 'field' => 'photos'];
 
@@ -251,7 +230,7 @@ class AssetToolsTest extends TestCase
         $fromSlack = file_get_contents(__DIR__.'/../Fixtures/garden-from-slack.png');
         $this->assertNotSame(sha1($original), sha1($fromSlack));
         $this->libraryImage('listings/garden.png', $original);
-        $this->attach('garden.png', $fromSlack, 'image/png');
+        $this->attachFile('garden.png', $fromSlack, 'image/png');
 
         $reason = $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'folder' => 'listings', 'alt' => 'A garden'], $this->uploader(['edit assets assets']));
 
@@ -261,7 +240,7 @@ class AssetToolsTest extends TestCase
     public function test_the_same_picture_under_another_name_is_offered_not_reuploaded(): void
     {
         $this->libraryImage('listings/garden.png', file_get_contents(__DIR__.'/../Fixtures/garden-original.png'));
-        $this->attach('IMG_0042.png', file_get_contents(__DIR__.'/../Fixtures/garden-from-slack.png'), 'image/png');
+        $this->attachFile('IMG_0042.png', file_get_contents(__DIR__.'/../Fixtures/garden-from-slack.png'), 'image/png');
 
         $asked = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'folder' => 'listings'], $this->uploader());
 
@@ -271,7 +250,7 @@ class AssetToolsTest extends TestCase
     public function test_a_picture_that_only_looks_the_same_is_never_reused_without_asking(): void
     {
         $this->libraryImage('listings/porch.jpg', $this->photo(95));
-        $this->attach('porch-copy.jpg', $this->photo(60), 'image/jpeg');
+        $this->attachFile('porch-copy.jpg', $this->photo(60), 'image/jpeg');
         $arguments = ['attachment_id' => 'att-1', 'folder' => 'listings'];
 
         $asked = $this->tool(UploadAttachment::class, $arguments, $this->uploader());
@@ -284,7 +263,7 @@ class AssetToolsTest extends TestCase
     public function test_different_pictures_of_the_same_size_are_different(): void
     {
         $this->libraryImage('listings/a.png', $this->png(10));
-        $this->attach('b.png', $this->png(200), 'image/png');
+        $this->attachFile('b.png', $this->png(200), 'image/png');
 
         $this->assertStringStartsWith('Upload b.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'folder' => 'listings'], $this->uploader()));
     }
