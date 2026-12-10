@@ -70,6 +70,90 @@ class PdfDraftTest extends TestCase
         $this->assertSame(['pdf-1.image-1', 'pdf-1.image-2'], array_column($result['images'], 'id'));
     }
 
+    /**
+     * A small PDF with one page per text (an empty text is a page with no
+     * text on it, like a scan), optionally marked as encrypted.
+     *
+     * @param  list<string>  $pages
+     */
+    private function pdfWithPages(array $pages, bool $encrypted = false): string
+    {
+        $objects = [1 => '<< /Type /Catalog /Pages 2 0 R >>', 2 => '', 3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+        $kids = [];
+
+        foreach ($pages as $text) {
+            $stream = $text === '' ? '' : 'BT /F1 10 Tf 20 800 Td ('.addcslashes($text, '()\\').') Tj ET';
+            $objects[] = '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream";
+            $content = array_key_last($objects);
+            $objects[] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {$content} 0 R >>";
+            $kids[] = array_key_last($objects).' 0 R';
+        }
+
+        $objects[2] = '<< /Type /Pages /Kids ['.implode(' ', $kids).'] /Count '.count($kids).' >>';
+        $trailer = '';
+
+        if ($encrypted) {
+            $objects[] = '<< /Filter /Standard /V 1 /R 2 >>';
+            $trailer = ' /Encrypt '.array_key_last($objects).' 0 R';
+        }
+
+        $pdf = "%PDF-1.4\n";
+        $offsets = [];
+
+        foreach ($objects as $number => $body) {
+            $offsets[$number] = strlen($pdf);
+            $pdf .= "{$number} 0 obj\n{$body}\nendobj\n";
+        }
+
+        $xref = strlen($pdf);
+        $pdf .= 'xref'."\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
+
+        foreach ($offsets as $offset) {
+            $pdf .= sprintf("%010d 00000 n \n", $offset);
+        }
+
+        return $pdf.'trailer << /Size '.(count($objects) + 1)." /Root 1 0 R{$trailer} >>\nstartxref\n{$xref}\n%%EOF";
+    }
+
+    public function test_long_pdfs_come_back_a_few_pages_at_a_time(): void
+    {
+        // Three pages of about 9,000 characters: two fit in one call.
+        $this->attachPdf($this->pdfWithPages([
+            'Page one '.str_repeat('a', 9000),
+            'Page two '.str_repeat('b', 9000),
+            'Page three '.str_repeat('c', 9000),
+        ]));
+
+        $first = $this->tool(InspectPdf::class, ['attachment_id' => 'pdf-1']);
+        $rest = $this->tool(InspectPdf::class, ['attachment_id' => 'pdf-1', 'from_page' => $first['more_from_page']]);
+
+        $this->assertSame(3, $first['pages']);
+        $this->assertSame([1, 2], array_column($first['text'], 'page'));
+        $this->assertSame(3, $first['more_from_page']);
+        $this->assertSame([3], array_column($rest['text'], 'page'));
+        $this->assertStringContainsString('Page three', $rest['text'][0]['text']);
+        $this->assertArrayNotHasKey('more_from_page', $rest);
+    }
+
+    public function test_a_pdf_without_any_text_says_it_may_be_a_scan(): void
+    {
+        $this->attachPdf($this->pdfWithPages(['']));
+
+        $result = $this->tool(InspectPdf::class, ['attachment_id' => 'pdf-1']);
+
+        $this->assertStringContainsString('it may be a scanned image', $result['no_text']);
+    }
+
+    public function test_a_password_protected_pdf_is_refused_plainly(): void
+    {
+        $this->attachPdf($this->pdfWithPages(['Secret terms'], encrypted: true));
+
+        $result = $this->tool(InspectPdf::class, ['attachment_id' => 'pdf-1']);
+
+        $this->assertStringContainsString("it's password protected", $result['error']);
+        $this->assertStringNotContainsString('Secret terms', json_encode($result));
+    }
+
     public function test_bad_and_oversized_pdfs_are_refused_with_a_reason(): void
     {
         $this->attachPdf('not a pdf at all');
