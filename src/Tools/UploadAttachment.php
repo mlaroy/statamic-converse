@@ -72,7 +72,11 @@ class UploadAttachment extends WriteTool
         $size = Str::fileSizeForHumans($plan['size'], 0);
 
         $lines = [match ($plan['action']) {
-            'reuse' => "Uses {$plan['path']}, already in the library (".($plan['same_content'] ? 'same file' : 'existing file').')',
+            'reuse' => "Uses {$plan['path']}, already in the library (".match ($plan['same_content']) {
+                'image' => 'same image',
+                true => 'same file',
+                default => 'existing file',
+            }.')',
             'replace' => "Replace the file at {$this->destination($plan['container'], $plan['path'])} with {$plan['filename']} ({$size}). Every page that uses it will show the new file.",
             default => "Upload {$plan['filename']} ({$size}) to {$this->destination($plan['container'], $plan['path'])} (new upload)",
         }];
@@ -199,7 +203,7 @@ class UploadAttachment extends WriteTool
                 'replace' => 'replaced',
                 default => 'uploaded',
             } => ['id' => $asset->id(), 'path' => $asset->path(), 'url' => $asset->absoluteUrl()],
-            'note' => $plan['action'] === 'reuse' && $plan['same_content'] ? 'This file was already in the library, so it wasn\'t uploaded again.' : null,
+            'note' => $plan['action'] === 'reuse' && $plan['same_content'] ? ($plan['same_content'] === 'image' ? 'This picture was already in the library (the same image; the chat app had changed the file\'s details, not the picture), so it wasn\'t uploaded again.' : 'This file was already in the library, so it wasn\'t uploaded again.') : null,
             'entry' => $plan['entry'] ? $this->summarize($plan['entry']) : null,
             'saved_as' => $savedAs,
             'by' => $this->userName($user),
@@ -295,6 +299,32 @@ class UploadAttachment extends WriteTool
 
         if ($same->isNotEmpty() && $conflict !== 'keep_both') {
             return 'This file is already in the library as '.$same->map(fn (AssetContract $asset) => $asset->path())->take(3)->implode(', ').' (the same content, under another name). Tell the person, and ask whether to use that file (on_conflict "use_existing") or upload another copy (on_conflict "keep_both").';
+        }
+
+        // Chat apps rewrite images (Slack strips metadata), so the bytes can
+        // differ for the very same picture: compare what the image shows.
+        if ($same->isEmpty()) {
+            $pictures = AssetFingerprint::sameImage([$container], $contents);
+            $visible = fn (AssetContract $asset): bool => Gate::forUser($user)->allows('view', $asset);
+            [$samePicture, $lookalike] = [$pictures['same']->filter($visible)->values(), $pictures['similar']->filter($visible)->values()];
+            $samePictureName = $samePicture->first(fn (AssetContract $asset): bool => $asset->basename() === $filename);
+            $paths = fn ($assets) => $assets->map(fn (AssetContract $asset) => $asset->path())->take(3)->implode(', ');
+
+            if ($samePictureName || ($samePicture->isNotEmpty() && $conflict === 'use_existing')) {
+                return $this->reusing($user, $request, $samePictureName ?? $samePicture->first(), 'image', $entry, $field, $container);
+            }
+
+            if ($samePicture->isNotEmpty() && $conflict !== 'keep_both') {
+                return 'This picture is already in the library as '.$paths($samePicture).' (the same image under another name; the chat app changed the file\'s details, not the picture). Tell the person, and ask whether to use that file (on_conflict "use_existing") or upload another copy (on_conflict "keep_both").';
+            }
+
+            if ($lookalike->isNotEmpty() && $conflict === 'use_existing') {
+                return $this->reusing($user, $request, $lookalike->first(), false, $entry, $field, $container);
+            }
+
+            if ($lookalike->isNotEmpty() && ! in_array($conflict, ['keep_both', 'replace'], true)) {
+                return 'This looks like the same picture as '.$paths($lookalike).' (perhaps resized or saved again, so it isn\'t identical). Don\'t assume: ask the person whether to use that file (on_conflict "use_existing"), keep both (on_conflict "keep_both")'.($lookalike->contains(fn (AssetContract $asset) => $asset->basename() === $filename) ? ', or replace it (on_conflict "replace")' : '').'.';
+            }
         }
 
         if (! Gate::forUser($user)->allows('store', [AssetContract::class, $container])) {
@@ -398,12 +428,16 @@ class UploadAttachment extends WriteTool
      *
      * @return array<string, mixed>|string
      */
-    protected function reusing(StatamicUser $user, Request $request, AssetContract $asset, bool $sameContent, ?EntryContract $entry, ?Field $field, ContainerContract $container): array|string
+    protected function reusing(StatamicUser $user, Request $request, AssetContract $asset, bool|string $sameContent, ?EntryContract $entry, ?Field $field, ContainerContract $container): array|string
     {
         $alt = filled($request['alt'] ?? null) ? trim((string) $request['alt']) : null;
 
         if (! $entry && $alt === null) {
-            return "It's already in the library as {$asset->path()}".($sameContent ? ' (the same file)' : '').', so there\'s nothing to upload. Tell the person, and use that path if they want it on an entry.';
+            return "It's already in the library as {$asset->path()}".match ($sameContent) {
+                'image' => ' (the same image)',
+                true => ' (the same file)',
+                default => '',
+            }.', so there\'s nothing to upload. Tell the person, and use that path if they want it on an entry.';
         }
 
         if ($alt !== null && $asset->get('alt') !== $alt) {

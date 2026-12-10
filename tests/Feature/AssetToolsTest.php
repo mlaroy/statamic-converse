@@ -215,4 +215,77 @@ class AssetToolsTest extends TestCase
 
         $this->assertStringContainsString('• Hero: (none) → one.jpg (existing file)', $reason);
     }
+
+    // Images: chat apps rewrite them, so compare the picture too
+
+    private function libraryImage(string $path, string $contents): void
+    {
+        Storage::disk('assets')->put($path, $contents);
+        AssetContainer::find('assets')->makeAsset($path)->save();
+    }
+
+    /**
+     * A picture with detail (so its perceptual hash means something), as
+     * a JPEG at this quality.
+     */
+    private function photo(int $quality): string
+    {
+        $image = imagecreatetruecolor(120, 80);
+
+        for ($x = 0; $x < 120; $x++) {
+            for ($y = 0; $y < 80; $y++) {
+                imagesetpixel($image, $x, $y, imagecolorallocate($image, (int) (127 + 127 * sin($x / 7)), (int) (127 + 127 * cos($y / 5)), ($x * $y) % 256));
+            }
+        }
+
+        ob_start();
+        imagejpeg($image, null, $quality);
+
+        return (string) ob_get_clean();
+    }
+
+    public function test_the_same_picture_from_slack_is_reused_though_slack_changed_the_bytes(): void
+    {
+        // The real pair: the library's photos/garden.png, and the copy Slack delivered (metadata stripped).
+        $original = file_get_contents(__DIR__.'/../Fixtures/garden-original.png');
+        $fromSlack = file_get_contents(__DIR__.'/../Fixtures/garden-from-slack.png');
+        $this->assertNotSame(sha1($original), sha1($fromSlack));
+        $this->libraryImage('listings/garden.png', $original);
+        $this->attach('garden.png', $fromSlack, 'image/png');
+
+        $reason = $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'folder' => 'listings', 'alt' => 'A garden'], $this->uploader(['edit assets assets']));
+
+        $this->assertStringStartsWith('Uses listings/garden.png, already in the library (same image)', $reason);
+    }
+
+    public function test_the_same_picture_under_another_name_is_offered_not_reuploaded(): void
+    {
+        $this->libraryImage('listings/garden.png', file_get_contents(__DIR__.'/../Fixtures/garden-original.png'));
+        $this->attach('IMG_0042.png', file_get_contents(__DIR__.'/../Fixtures/garden-from-slack.png'), 'image/png');
+
+        $asked = $this->tool(UploadAttachment::class, ['attachment_id' => 'att-1', 'folder' => 'listings'], $this->uploader());
+
+        $this->assertStringContainsString('This picture is already in the library as listings/garden.png (the same image under another name', $asked['error']);
+    }
+
+    public function test_a_picture_that_only_looks_the_same_is_never_reused_without_asking(): void
+    {
+        $this->libraryImage('listings/porch.jpg', $this->photo(95));
+        $this->attach('porch-copy.jpg', $this->photo(60), 'image/jpeg');
+        $arguments = ['attachment_id' => 'att-1', 'folder' => 'listings'];
+
+        $asked = $this->tool(UploadAttachment::class, $arguments, $this->uploader());
+        $reused = $this->reason(UploadAttachment::class, [...$arguments, 'on_conflict' => 'use_existing', 'alt' => 'Porch'], $this->uploader(['edit assets assets']));
+
+        $this->assertStringContainsString('This looks like the same picture as listings/porch.jpg', $asked['error']);
+        $this->assertStringStartsWith('Uses listings/porch.jpg, already in the library (existing file)', $reused);
+    }
+
+    public function test_different_pictures_of_the_same_size_are_different(): void
+    {
+        $this->libraryImage('listings/a.png', $this->png(10));
+        $this->attach('b.png', $this->png(200), 'image/png');
+
+        $this->assertStringStartsWith('Upload b.png', $this->reason(UploadAttachment::class, ['attachment_id' => 'att-1', 'folder' => 'listings'], $this->uploader()));
+    }
 }
