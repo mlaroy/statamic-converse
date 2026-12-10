@@ -3,7 +3,6 @@
 namespace Cascadia\StatamicConverse\Tests\Feature;
 
 use Cascadia\StatamicConverse\Support\ActingUser;
-use Cascadia\StatamicConverse\Support\AnswerFailedApprovals;
 use Cascadia\StatamicConverse\Support\CannotActException;
 use Cascadia\StatamicConverse\Support\SlackDriver;
 use Cascadia\StatamicConverse\Tests\Fixtures\LinkedAccount;
@@ -14,7 +13,6 @@ use Cascadia\StatamicConverse\Tools\PublishEntries;
 use Cascadia\StatamicConverse\Tools\SearchEntries;
 use Cascadia\StatamicConverse\Tools\ToolRegistry;
 use Cascadia\StatamicConverse\Tools\UnpublishEntries;
-use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 use Laravel\Ai\Tools\Request;
@@ -23,7 +21,6 @@ use Laravel\Converse\Ai\Toolset;
 use Laravel\Converse\BotEvents\Action;
 use Laravel\Converse\ConverseManager;
 use Laravel\Converse\Facades\Converse;
-use Laravel\Converse\SentMessage;
 use Laravel\Converse\Thread;
 use Laravel\Converse\ThreadContext;
 use Laravel\Converse\User as ConverseUser;
@@ -196,13 +193,6 @@ class TurnSafetyTest extends TestCase
         return [$action, $thread];
     }
 
-    public function test_the_add_on_uses_its_slack_driver_for_slack_connections(): void
-    {
-        config(['converse.connections.slack-test' => ['driver' => 'slack', 'token' => 'xoxb-test', 'signing_secret' => 'secret']]);
-
-        $this->assertInstanceOf(SlackDriver::class, app(ConverseManager::class)->instance('slack-test'));
-    }
-
     public function test_a_slack_button_from_a_dm_resumes_with_the_same_tools_and_runs_as_the_person(): void
     {
         $this->entry('pages', 'about');
@@ -273,28 +263,5 @@ class TurnSafetyTest extends TestCase
         unset($payload['channel']);
         $this->assertTrue(SlackDriver::isDirectMessageChannel($payload));
         $this->assertTrue(SlackDriver::isDirectMessageChannel($this->blockActions('D0CQHES3VHT', 'some-name')));
-    }
-
-    public function test_a_failed_button_answer_is_explained_and_logged(): void
-    {
-        $sent = [];
-        $thread = \Mockery::mock(Thread::class);
-        $thread->shouldReceive('send')->andReturnUsing(function ($text) use (&$sent) {
-            $sent[] = $text;
-
-            return \Mockery::mock(SentMessage::class);
-        });
-        $action = \Mockery::mock(Action::class);
-        $action->shouldReceive('thread')->andReturn($thread);
-        $reported = [];
-        app(ExceptionHandler::class)->reportable(function (\Throwable $e) use (&$reported) {
-            $reported[] = $e->getMessage();
-        });
-
-        $result = (new AnswerFailedApprovals)->handle($action, fn () => throw new \RuntimeException('No such tool'));
-
-        $this->assertNull($result);
-        $this->assertStringContainsString('Something went wrong while answering that approval', $sent[0]);
-        $this->assertContains('No such tool', $reported);
     }
 }

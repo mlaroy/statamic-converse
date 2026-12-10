@@ -5,6 +5,7 @@ namespace Cascadia\StatamicConverse\Tests\Feature;
 use Cascadia\StatamicConverse\Support\CardArguments;
 use Cascadia\StatamicConverse\Support\Drivers\TeamsDriver;
 use Cascadia\StatamicConverse\Support\Drivers\TelegramDriver;
+use Cascadia\StatamicConverse\Support\SlackDriver;
 use Cascadia\StatamicConverse\Tests\Fixtures\RenameEntry;
 use Cascadia\StatamicConverse\Tests\Fixtures\TestAgent;
 use Cascadia\StatamicConverse\Tests\TestCase;
@@ -97,13 +98,15 @@ class SlackCardsTest extends TestCase
         $this->assertStringContainsString('some-site-arg', $this->card('a_sites_own_tool', ['target' => 'some-site-arg'], 'Do a thing'));
     }
 
-    public function test_teams_and_telegram_use_the_same_card_arguments(): void
+    public function test_the_add_on_uses_its_own_slack_teams_and_telegram_drivers(): void
     {
         config([
+            'converse.connections.slack-test' => ['driver' => 'slack', 'token' => 'xoxb-test', 'signing_secret' => 'secret'],
             'converse.connections.teams' => ['driver' => 'teams', 'app_id' => 'a', 'app_password' => 'b'],
             'converse.connections.telegram' => ['driver' => 'telegram', 'bot_token' => '123:abc'],
         ]);
 
+        $this->assertInstanceOf(SlackDriver::class, app(ConverseManager::class)->instance('slack-test'));
         $this->assertInstanceOf(TeamsDriver::class, app(ConverseManager::class)->instance('teams'));
         $this->assertInstanceOf(TelegramDriver::class, app(ConverseManager::class)->instance('telegram'));
     }
