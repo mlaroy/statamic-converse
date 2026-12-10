@@ -71,7 +71,7 @@ This is an early release (0.x). It works, it has a full test suite, and it's bee
 Current limits:
 
 - The basic tools cover finding, reading, publishing and unpublishing entries. Editing fields and Bard content is up to the tools you write, or Pro.
-- Teams uses the same linked-account code as Slack and Telegram, but hasn't been tested live yet.
+- Teams uses the same linked-account code as Slack and Telegram, but hasn't been tested in a live environment yet.
 
 ## Documentation
 
