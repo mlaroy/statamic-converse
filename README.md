@@ -4,7 +4,7 @@ Manage your Statamic content from Slack, Telegram and the control panel, with a 
 
 Converse for Statamic brings [Laravel Converse](https://github.com/laravel/converse) into Statamic. Your editors chat with your site's AI assistant in the control panel, on a page under **Tools → Assistant** built with Statamic's own UI components. Once they link their accounts, they can do the same from Slack, Telegram and the other chat apps Converse supports. The assistant finds and reads content, and asks before it changes anything.
 
-<!-- screenshot: hero (the control panel chat with an approval card) -->
+![Ask in Slack, approve, and the change is saved in Statamic as the person who asked](https://raw.githubusercontent.com/mlaroy/statamic-converse/main/art/hero.png)
 
 ## What it does
 
@@ -17,7 +17,7 @@ Converse for Statamic brings [Laravel Converse](https://github.com/laravel/conve
 
 It ships no agent of its own. Your site registers its bot and decides what it can do. The installer can add an example one to start from.
 
-<!-- diagram: flow (message → assistant → approval card → change saved as the person) -->
+![How it works: someone asks in Slack, Telegram, Teams or the control panel; the assistant plans the change; a person approves the card; the change is saved as them; Pro records it in the change log](https://raw.githubusercontent.com/mlaroy/statamic-converse/main/art/how-it-works.png)
 
 ## Free and Pro
 

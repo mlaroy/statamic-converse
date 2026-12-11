@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-10)
+
+This release adds editions: the free edition, and Pro. Existing sites stay on the free edition until they switch (see docs/pro.md).
 
 - README: rewritten as a short overview for the Statamic Marketplace. The setup and technical detail moved, unchanged, to `docs/` (installation, chat apps, configuration, custom tools, and Pro in `docs/pro.md`).
 - Pro: fixed `create_entry` and CSV imports refusing new entries in a dated collection ("Not a valid date") unless a date was given. A new entry without one gets today's date, as in the control panel.
@@ -56,7 +58,7 @@
 - On a queue worker, each Converse job starts with a fresh Statamic cache, so blueprints edited while the worker runs reach the bot without a restart.
 - Write tools can describe what they plan to change with `plannedChanges()`, so a rejected change still records which entries it would have touched. The publish tools do.
 
-## 0.1.4 (unreleased)
+## 0.1.4 (2026-12-10)
 
 - Fixed: Approve and Reject buttons in Slack direct messages. Converse 1.1's Slack driver doesn't mark a button click from a DM as a direct message, so the add-on answered "I only work in direct messages" and the change never ran. The add-on now registers a small subclass of Converse's Slack driver that marks those clicks correctly. If your app also extends Converse's `slack` driver, extend `Cascadia\StatamicConverse\Support\SlackDriver` instead.
 
